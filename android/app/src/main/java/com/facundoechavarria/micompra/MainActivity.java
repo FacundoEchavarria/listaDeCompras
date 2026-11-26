@@ -98,7 +98,8 @@ public final class MainActivity extends Activity {
     public void onBackPressed() {
         webView.evaluateJavascript("""
                 (() => {
-                    const dialog = document.querySelector('dialog[open]');
+                    const dialogs = document.querySelectorAll('dialog[open]');
+                    const dialog = dialogs[dialogs.length - 1];
                     if (!dialog) return false;
                     dialog.close();
                     return true;

@@ -87,8 +87,25 @@ function newId() {
   return Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+function catalogProduct({ id, name, quantity, category }) {
+  return { id, name, quantity, category };
+}
+
+function migrateCatalog(saved) {
+  // Older lists used the same IDs across purchases. Keep the most recent details for each product.
+  const catalog = new Map();
+  for (const product of saved.products) catalog.set(product.id, catalogProduct(product));
+  for (const { products } of saved.history) {
+    for (const product of products) {
+      if (!catalog.has(product.id)) catalog.set(product.id, catalogProduct(product));
+    }
+  }
+  saved.catalog = [...catalog.values()];
+  for (const product of saved.products) product.catalogId = product.id;
+}
+
 function initialState() {
-  return {
+  const state = {
     categories: defaultCategories.map((category) => ({ ...category })),
     products: starterProducts.map(([name, quantity, category], index) => ({
       id: `starter-${index}`, name, quantity, category, checked: false,
@@ -96,6 +113,8 @@ function initialState() {
     completedAt: null,
     history: [],
   };
+  migrateCatalog(state);
+  return state;
 }
 
 function readState() {
@@ -103,6 +122,7 @@ function readState() {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(saved?.products) && Array.isArray(saved.history)) {
       saved.categories ??= defaultCategories.map((category) => ({ ...category }));
+      if (!Array.isArray(saved.catalog)) migrateCatalog(saved);
       return saved;
     }
   } catch {
@@ -122,8 +142,10 @@ function writeState() {
 
 let state = readState();
 let filter = 'all';
-let editingId = null;
+let editingListProductId = null;
+let editingCatalogProductId = null;
 let editingCategoryId = null;
+const selection = new Set();
 let toastTimeout;
 let undoChange;
 
@@ -139,6 +161,13 @@ for (const [value, name] of categoryColors) {
   radio.setAttribute('aria-label', name);
   label.append(radio, icon('check'));
   $('category-colors').append(label);
+}
+
+function productDetails(product) {
+  const details = element('span', 'product-details');
+  details.append(element('span', 'product-name', product.name));
+  if (product.quantity) details.append(element('span', 'product-quantity', product.quantity));
+  return details;
 }
 
 function productRow(product) {
@@ -167,18 +196,15 @@ function productRow(product) {
       }
     }
   });
-  const details = element('span', 'product-details');
-  details.append(element('span', 'product-name', product.name));
-  if (product.quantity) details.append(element('span', 'product-quantity', product.quantity));
-  toggle.append(checkbox, details);
+  toggle.append(checkbox, productDetails(product));
   row.append(toggle);
 
   if (!state.completedAt) {
     const edit = element('button', 'icon-button edit-product');
     edit.type = 'button';
-    edit.setAttribute('aria-label', `Editar ${product.name}`);
+    edit.setAttribute('aria-label', `Editar cantidad de ${product.name}`);
     edit.append(icon('edit'));
-    edit.addEventListener('click', () => openProduct(product));
+    edit.addEventListener('click', () => openListProduct(product));
     row.append(edit);
   }
 
@@ -239,14 +265,9 @@ function setEmpty(container, title, copy) {
   container.replaceChildren(element('strong', '', title), element('p', '', copy));
 }
 
-function renderList() {
-  updateCounts();
-
-  const visible = state.products.filter((product) => (
-    filter === 'all' || (filter === 'pending' && !product.checked) || (filter === 'checked' && product.checked)
-  ));
+function renderGrouped(container, products, createRow, heading = 'h3') {
   const grouped = new Map();
-  for (const product of visible) {
+  for (const product of products) {
     const id = categoryOf(product);
     if (!grouped.has(id)) grouped.set(id, []);
     grouped.get(id).push(product);
@@ -260,25 +281,33 @@ function renderList() {
     card.dataset.category = category.id;
     card.dataset.color = category.color;
     const header = element('header', 'category-header');
-    const title = element('h3', '', category.label);
-    title.id = `category-${category.id}`;
+    const title = element(heading, '', category.label);
+    title.id = `${container.id}-category-${category.id}`;
     card.setAttribute('aria-labelledby', title.id);
-    header.append(categoryIcon(category), title, element('span', 'category-count'));
+    header.append(categoryIcon(category), title, element('span', 'category-count', products.length));
     const list = element('ul', 'category-list');
-    list.append(...products.map(productRow));
+    list.append(...products.map(createRow));
     card.append(header, list);
     cards.push(card);
   }
 
-  $('products').replaceChildren(...cards);
+  container.replaceChildren(...cards);
+}
+
+function renderList() {
+  updateCounts();
+  const visible = state.products.filter((product) => (
+    filter === 'all' || (filter === 'pending' && !product.checked) || (filter === 'checked' && product.checked)
+  ));
+  renderGrouped($('products'), visible, productRow);
   updateCategoryCounts();
   for (const button of document.querySelectorAll('[data-filter]')) {
     button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
   }
 
   const empty = $('list-empty');
-  empty.hidden = Boolean(cards.length);
-  if (cards.length) return;
+  empty.hidden = Boolean(visible.length);
+  if (visible.length) return;
   if (!state.products.length) {
     setEmpty(empty, 'Tu lista está vacía', 'Tocá Agregar producto para empezar.');
   } else if (filter === 'checked') {
@@ -288,9 +317,66 @@ function renderList() {
   }
 }
 
+function renderCatalog() {
+  renderGrouped($('catalog-products'), state.catalog, (product) => {
+    const row = element('li', 'product-row catalog-row');
+    const edit = element('button', 'icon-button');
+    edit.type = 'button';
+    edit.id = `edit-catalog-product-${product.id}`;
+    edit.setAttribute('aria-label', `Editar producto ${product.name}`);
+    edit.append(icon('edit'));
+    edit.addEventListener('click', () => openCatalogProduct(product));
+    row.append(productDetails(product), edit);
+    return row;
+  }, 'h2');
+  const empty = $('catalog-empty');
+  empty.hidden = Boolean(state.catalog.length);
+  if (!empty.hidden) setEmpty(empty, 'Todavía no hay productos guardados', 'Tocá Nuevo producto para empezar.');
+}
+
+function updatePickerAction() {
+  const button = $('add-selection');
+  button.disabled = !selection.size || Boolean(state.completedAt);
+  button.textContent = selection.size ? `Agregar a la lista (${selection.size})` : 'Agregar a la lista';
+}
+
+function renderPicker() {
+  const included = new Set(state.products.map(({ catalogId }) => catalogId));
+  for (const id of included) selection.delete(id);
+  const search = normalizeLabel($('picker-search').value.trim());
+  const visible = state.catalog.filter(({ name }) => normalizeLabel(name).includes(search));
+  const container = $('picker-products');
+  renderGrouped(container, visible, (product) => {
+    const present = included.has(product.id);
+    const row = element('li', 'product-row');
+    row.dataset.catalogId = product.id;
+    const label = element('label', 'product-toggle');
+    const checkbox = element('input', 'product-checkbox');
+    checkbox.type = 'checkbox';
+    checkbox.checked = present || selection.has(product.id);
+    checkbox.disabled = present;
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) selection.add(product.id);
+      else selection.delete(product.id);
+      updatePickerAction();
+    });
+    label.append(checkbox, productDetails(product));
+    if (present) label.append(element('span', 'picker-included', 'En la lista'));
+    row.append(label);
+    return row;
+  });
+  if (!visible.length) {
+    const empty = element('div', 'empty picker-empty');
+    if (state.catalog.length) setEmpty(empty, 'No encontramos productos', 'Probá con otro nombre.');
+    else setEmpty(empty, 'Todavía no hay productos guardados', 'Tocá Nuevo producto para crear uno.');
+    container.append(empty);
+  }
+  updatePickerAction();
+}
+
 function renderCategories() {
   const counts = new Map();
-  for (const product of state.products) {
+  for (const product of state.catalog) {
     const id = categoryOf(product);
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
@@ -350,6 +436,7 @@ function renderHistory() {
 function renderView() {
   const views = [
     { name: 'lista', id: 'list-view', render: renderList },
+    { name: 'productos', id: 'catalog-view', render: renderCatalog },
     { name: 'categorias', id: 'categories-view', render: renderCategories },
     { name: 'historial', id: 'history-view', render: renderHistory },
   ];
@@ -362,12 +449,10 @@ function renderView() {
   active.render();
 }
 
-function openProduct(product) {
-  if (state.completedAt) return;
-  editingId = product?.id ?? null;
-  $('product-dialog-title').textContent = product ? 'Editar producto' : 'Agregar producto';
-  $('save-product').textContent = product ? 'Guardar cambios' : 'Agregar a la lista';
-  $('delete-product').hidden = !product;
+function openCatalogProduct(product) {
+  editingCatalogProductId = product?.id ?? null;
+  $('product-dialog-title').textContent = product ? 'Editar producto' : 'Nuevo producto';
+  $('save-product').textContent = product ? 'Guardar cambios' : 'Guardar producto';
   $('product-name').setCustomValidity('');
   $('product-name').value = product?.name ?? '';
   const select = $('product-category');
@@ -375,6 +460,14 @@ function openProduct(product) {
   select.value = product ? categoryOf(product) : state.categories[0].id;
   $('product-quantity').value = product?.quantity ?? '';
   $('product-dialog').showModal();
+}
+
+function openListProduct(product) {
+  if (state.completedAt) return;
+  editingListProductId = product.id;
+  $('list-product-title').textContent = product.name;
+  $('list-product-quantity').value = product.quantity;
+  $('list-product-dialog').showModal();
 }
 
 function setCategoryError(message = '') {
@@ -394,7 +487,7 @@ function openCategory(category) {
   $('category-dialog').showModal();
 }
 
-function compareCategoryLabel(label) {
+function normalizeLabel(label) {
   return label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
 }
 
@@ -418,7 +511,21 @@ function focusProduct(id) {
   (row?.querySelector('.edit-product') ?? $('add-product')).focus({ preventScroll: true });
 }
 
-$('add-product').addEventListener('click', () => openProduct());
+$('add-product').addEventListener('click', () => {
+  if (state.completedAt) return;
+  selection.clear();
+  $('picker-search').value = '';
+  renderPicker();
+  $('product-picker').showModal();
+  $('picker-products').scrollTop = 0;
+});
+
+$('picker-search').addEventListener('input', () => {
+  renderPicker();
+  $('picker-products').scrollTop = 0;
+});
+$('new-product').addEventListener('click', () => openCatalogProduct());
+$('picker-new-product').addEventListener('click', () => openCatalogProduct());
 $('product-name').addEventListener('input', () => $('product-name').setCustomValidity(''));
 
 $('add-category').addEventListener('click', () => openCategory());
@@ -428,7 +535,7 @@ $('category-form').addEventListener('submit', (event) => {
   event.preventDefault();
   const label = $('category-name').value.trim().replace(/\s+/g, ' ');
   const duplicate = state.categories.some((category) => (
-    category.id !== editingCategoryId && compareCategoryLabel(category.label) === compareCategoryLabel(label)
+    category.id !== editingCategoryId && normalizeLabel(category.label) === normalizeLabel(label)
   ));
   if (!label || duplicate) {
     setCategoryError(label ? 'Ya hay una categoría con ese nombre.' : 'Escribí un nombre para la categoría.');
@@ -449,7 +556,6 @@ $('category-form').addEventListener('submit', (event) => {
 
 $('product-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  if (state.completedAt) return $('product-dialog').close();
   const name = $('product-name').value.trim();
   if (!name) {
     $('product-name').setCustomValidity('Escribí el nombre del producto.');
@@ -462,36 +568,75 @@ $('product-form').addEventListener('submit', (event) => {
     category: $('product-category').value,
     quantity: $('product-quantity').value.trim(),
   };
-  let product;
-  if (editingId) {
-    product = state.products.find((item) => item.id === editingId);
-    if (!product) return $('product-dialog').close();
-    Object.assign(product, fields);
+  const existing = state.catalog.find(({ id }) => id === editingCatalogProductId);
+  if (editingCatalogProductId && !existing) return $('product-dialog').close();
+  const product = existing ?? { id: newId() };
+  Object.assign(product, fields);
+  if (existing) {
+    for (const listed of state.products) {
+      if (listed.catalogId === product.id) Object.assign(listed, { name, category: fields.category });
+    }
   } else {
-    product = { id: newId(), ...fields, checked: false };
-    state.products.push(product);
-    if (filter === 'checked') filter = 'all';
+    state.catalog.push(product);
   }
 
   writeState();
   $('product-dialog').close();
+  if ($('product-picker').open) {
+    selection.add(product.id);
+    $('picker-search').value = '';
+    renderPicker();
+    return;
+  }
+  renderCatalog();
+  (existing ? $(`edit-catalog-product-${product.id}`) : $('new-product')).focus({ preventScroll: true });
+  showToast(existing ? 'Cambios guardados' : 'Producto guardado');
+});
+
+$('picker-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (state.completedAt) return $('product-picker').close();
+  const included = new Set(state.products.map(({ catalogId }) => catalogId));
+  const picked = state.catalog.filter(({ id }) => selection.has(id) && !included.has(id));
+  if (!picked.length) return;
+  for (const product of picked) {
+    state.products.push({ ...product, id: newId(), catalogId: product.id, checked: false });
+  }
+  selection.clear();
+  if (filter === 'checked') filter = 'all';
+  writeState();
+  $('product-picker').close();
   renderList();
-  if (editingId) focusProduct(product.id);
-  else $('add-product').focus();
-  showToast(editingId ? 'Cambios guardados' : 'Producto agregado');
+  $('add-product').focus({ preventScroll: true });
+  showToast(picked.length === 1 ? 'Producto agregado a la lista' : `${picked.length} productos agregados a la lista`);
+});
+
+$('list-product-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  $('list-product-dialog').close();
+  if (state.completedAt) return;
+  const product = state.products.find(({ id }) => id === editingListProductId);
+  if (!product) return;
+  product.quantity = $('list-product-quantity').value.trim();
+  writeState();
+  renderList();
+  focusProduct(product.id);
+  showToast('Cantidad guardada');
 });
 
 $('delete-product').addEventListener('click', () => {
-  if (state.completedAt) return $('product-dialog').close();
-  const index = state.products.findIndex((product) => product.id === editingId);
-  if (index < 0) return $('product-dialog').close();
+  $('list-product-dialog').close();
+  if (state.completedAt) return;
+  const index = state.products.findIndex(({ id }) => id === editingListProductId);
+  if (index < 0) return;
   const [removed] = state.products.splice(index, 1);
   writeState();
-  $('product-dialog').close();
   renderList();
   $('add-product').focus();
-  showToast('Producto eliminado', () => {
-    if (state.completedAt || state.products.some((product) => product.id === removed.id)) return;
+  showToast('Producto quitado de la lista', () => {
+    if (state.completedAt || state.products.some(({ catalogId }) => catalogId === removed.catalogId)) return;
+    const saved = state.catalog.find(({ id }) => id === removed.catalogId);
+    if (saved) Object.assign(removed, { name: saved.name, category: saved.category });
     state.products.splice(index, 0, removed);
     writeState();
     renderList();
@@ -561,6 +706,7 @@ window.addEventListener('storage', (event) => {
   if (event.key !== storageKey && event.key !== null) return;
   state = readState();
   renderView();
+  if ($('product-picker').open) renderPicker();
 });
 
 renderView();

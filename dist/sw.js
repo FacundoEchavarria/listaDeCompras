@@ -1,5 +1,5 @@
 const cachePrefix = 'mi-compra-shell-';
-const cacheName = cachePrefix + '2';
+const cacheName = cachePrefix + '3';
 
 const appFiles = [
   './index.html',

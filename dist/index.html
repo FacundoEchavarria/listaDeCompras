@@ -23,6 +23,7 @@
       </a>
       <nav class="navigation" aria-label="Secciones">
         <a href="#lista" data-nav="lista" aria-current="page"><span class="nav-icon" data-icon="list"></span><span>Mi lista</span></a>
+        <a href="#productos" data-nav="productos"><span class="nav-icon" data-icon="basket"></span><span>Productos</span></a>
         <a href="#categorias" data-nav="categorias"><span class="nav-icon" data-icon="tag"></span><span>Categorías</span></a>
         <a href="#historial" data-nav="historial"><span class="nav-icon" data-icon="history"></span><span>Historial</span></a>
       </nav>
@@ -75,6 +76,18 @@
       </footer>
     </section>
 
+    <section id="catalog-view" class="subpage" aria-labelledby="catalog-title" hidden>
+      <header class="page-heading">
+        <div class="page-title">
+          <span class="page-mark" data-icon="basket"></span>
+          <h1 id="catalog-title">Productos guardados</h1>
+        </div>
+        <button type="button" id="new-product" class="button button-add"><span data-icon="plus"></span> Nuevo producto</button>
+      </header>
+      <div id="catalog-products" class="product-grid"></div>
+      <div id="catalog-empty" class="empty" hidden></div>
+    </section>
+
     <section id="categories-view" class="subpage" aria-labelledby="categories-title" hidden>
       <header class="page-heading">
         <div class="page-title">
@@ -97,10 +110,30 @@
     </section>
   </main>
 
+  <dialog id="product-picker" class="picker-dialog" aria-labelledby="picker-title">
+    <form id="picker-form">
+      <header class="dialog-header">
+        <h2 id="picker-title">Agregar a la lista</h2>
+        <button type="button" class="icon-button" data-close="product-picker" aria-label="Cerrar" autofocus><span data-icon="close"></span></button>
+      </header>
+      <div class="picker-tools">
+        <div class="field picker-search">
+          <label for="picker-search">Buscar producto</label>
+          <input type="search" id="picker-search" placeholder="Ej. Leche" autocomplete="off">
+        </div>
+        <button type="button" id="picker-new-product" class="button button-add"><span data-icon="plus"></span> Nuevo producto</button>
+      </div>
+      <div id="picker-products" class="picker-products"></div>
+      <footer class="dialog-actions picker-actions">
+        <button type="submit" class="button button-primary" id="add-selection" disabled>Agregar a la lista</button>
+      </footer>
+    </form>
+  </dialog>
+
   <dialog id="product-dialog" aria-labelledby="product-dialog-title">
     <form id="product-form">
       <header class="dialog-header">
-        <h2 id="product-dialog-title">Agregar producto</h2>
+        <h2 id="product-dialog-title">Nuevo producto</h2>
         <button type="button" class="icon-button" data-close="product-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
       </header>
       <div class="field">
@@ -113,12 +146,28 @@
         <span class="select-icon" data-icon="chevronDown"></span>
       </div>
       <div class="field">
-        <label for="product-quantity">Cantidad <span class="field-hint">(opcional)</span></label>
+        <label for="product-quantity">Cantidad habitual <span class="field-hint">(opcional)</span></label>
         <input id="product-quantity" name="quantity" placeholder="Ej. 1 kg o 2 paquetes" maxlength="40">
       </div>
       <footer class="dialog-actions">
-        <button type="button" id="delete-product" class="button button-delete" hidden><span data-icon="trash"></span> Eliminar</button>
-        <button type="submit" class="button button-primary" id="save-product">Agregar a la lista</button>
+        <button type="submit" class="button button-primary" id="save-product">Guardar producto</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="list-product-dialog" aria-labelledby="list-product-title">
+    <form id="list-product-form">
+      <header class="dialog-header">
+        <h2 id="list-product-title">Editar cantidad</h2>
+        <button type="button" class="icon-button" data-close="list-product-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <div class="field">
+        <label for="list-product-quantity">Cantidad para esta compra <span class="field-hint">(opcional)</span></label>
+        <input id="list-product-quantity" name="quantity" placeholder="Ej. 1 kg o 2 paquetes" maxlength="40" autofocus>
+      </div>
+      <footer class="dialog-actions">
+        <button type="button" id="delete-product" class="button button-delete"><span data-icon="trash"></span> Quitar de la lista</button>
+        <button type="submit" class="button button-primary">Guardar</button>
       </footer>
     </form>
   </dialog>

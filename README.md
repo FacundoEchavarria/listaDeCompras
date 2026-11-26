@@ -1,6 +1,6 @@
 # Mi Compra
 
-Lista de compras personal, agrupada por categorías. Podés agregar, editar y eliminar productos, asignar cantidades y marcar lo comprado.
+Lista de compras personal con un catálogo de productos guardados por categoría. En **Productos**, usá **Nuevo producto** para guardar algo con su categoría y, si querés, una cantidad habitual. En **Mi lista**, tocá **Agregar producto**, elegí lo que necesitás y confirmá con **Agregar a la lista**. Podés cambiar la cantidad de esta compra o quitar un producto de la lista. El producto guardado queda disponible para elegirlo otra vez.
 
 En **Categorías**, tocá **Nueva categoría** para crear una o usá el lápiz para cambiar su nombre y color. Los productos siguen asignados al editar la categoría.
 
