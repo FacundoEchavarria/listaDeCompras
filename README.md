@@ -1,21 +1,36 @@
 # Mi Compra
 
-Lista de compras personal, agrupada por categorías. Se pueden agregar, editar y eliminar productos, asignar cantidades y marcar lo comprado.
+Lista de compras personal, agrupada por categorías. Podés agregar, editar y eliminar productos, asignar cantidades y marcar lo comprado.
 
 Al finalizar una compra, la app conserva una copia en el historial. Al tocar **Volver a usar la lista**, desmarca todos los productos de la lista activa y conserva sus nombres, categorías y cantidades.
 
-## Probar en la computadora
+## Android
 
-Desde la raíz del proyecto, ejecutá:
+Descargá [Mi Compra en formato APK](https://github.com/FacundoEchavarria/listaDeCompras/releases/latest/download/MiCompra.apk) y abrí el archivo en un celular con Android 8.0 o posterior. Si Android te pide habilitar la instalación para la app con la que abriste el archivo, podés habilitarla para completar la instalación.
+
+La app funciona sin conexión desde el primer inicio. La lista y el historial quedan guardados en la app, en ese dispositivo. La versión web y la versión de Android usan almacenamientos independientes.
+
+### Compilar
+
+Con JDK 17 o posterior y Android SDK Platform 35 instalados, ejecutá desde la raíz:
+
+```sh
+cd android
+./gradlew :app:assembleDebug
+```
+
+El APK de desarrollo queda en `android/app/build/outputs/apk/debug/app-debug.apk`, relativo a la raíz del repositorio. El código de Android incluye directamente los archivos de `dist/`.
+
+Para compilar un APK de distribución, usá `./gradlew :app:assembleRelease`. Esto genera un APK sin firma en `app/build/outputs/apk/release/`. Alinealo con `zipalign` y firmalo con `apksigner` antes de distribuirlo. Para instalar una actualización sobre una versión existente, firmá con la misma clave y aumentá `versionCode` en `android/app/build.gradle`.
+
+## Versión web
+
+Para probarla en la computadora, ejecutá desde la raíz:
 
 ```sh
 python3 -m http.server 8000 --directory dist
 ```
 
-Abrí [http://localhost:8000](http://localhost:8000). Los archivos de la aplicación están en `dist/` y no requieren instalación de dependencias ni compilación.
+Abrí [http://localhost:8000](http://localhost:8000). Los archivos de `dist/` funcionan sin compilación.
 
-## Usar en el celular
-
-Serví la carpeta `dist/` por HTTPS. Una vez que abras la app, podés instalarla desde Chrome en Android o usar **Compartir → Agregar a inicio** en Safari en iPhone. La descarga inicial requiere conexión. La lista y el historial se guardan en el navegador de ese dispositivo. Si se borran los datos del sitio o se usa otra dirección, la lista guardada no aparecerá. Los cambios realizados en dispositivos distintos quedan en sus respectivos navegadores.
-
-Cuando se cambie alguno de los archivos de la app, actualizá la versión de caché en `dist/sw.js` para distribuir la actualización a quienes la usen sin conexión.
+Para instalar la versión web desde Chrome en Android o Safari en iPhone, serví `dist/` por HTTPS. La primera carga requiere conexión. La lista y el historial se guardan en el navegador y se asocian a la dirección desde la que se abrió la app. Cuando cambies los archivos web, actualizá la versión de caché en `dist/sw.js` para distribuir la actualización.

@@ -450,7 +450,7 @@ window.addEventListener('storage', (event) => {
 
 renderView();
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net') {
   navigator.serviceWorker.register('./sw.js').catch((error) => {
     console.warn('No se pudo activar el modo sin conexión.', error);
   });
