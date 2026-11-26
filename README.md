@@ -6,13 +6,13 @@ Al finalizar una compra, la app conserva una copia en el historial. Al tocar **V
 
 ## Android
 
-Descargá [Mi Compra en formato APK](https://github.com/FacundoEchavarria/listaDeCompras/releases/latest/download/MiCompra.apk) y abrí el archivo en un celular con Android 8.0 o posterior. Si Android te pide habilitar la instalación para la app con la que abriste el archivo, podés habilitarla para completar la instalación.
+Descargá [Mi Compra en formato APK](distribucion/MiCompra.apk?raw=true) y abrí el archivo en un celular con Android 8.0 o posterior. Si Android te pide habilitar la instalación para la app con la que abriste el archivo, podés habilitarla para completar la instalación.
 
 La app funciona sin conexión desde el primer inicio. La lista y el historial quedan guardados en la app, en ese dispositivo. La versión web y la versión de Android usan almacenamientos independientes.
 
 ### Compilar
 
-Con JDK 17 o posterior y Android SDK Platform 35 instalados, ejecutá desde la raíz:
+Con JDK 17 o posterior y Android SDK Platform 35 instalados, ejecutá estos comandos desde la raíz del repositorio.
 
 ```sh
 cd android
@@ -25,7 +25,7 @@ Para compilar un APK de distribución, usá `./gradlew :app:assembleRelease`. Es
 
 ## Versión web
 
-Para probarla en la computadora, ejecutá desde la raíz:
+Para probarla en la computadora, ejecutá este comando desde la raíz del repositorio.
 
 ```sh
 python3 -m http.server 8000 --directory dist
