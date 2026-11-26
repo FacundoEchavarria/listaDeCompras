@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f8f2">
+  <meta name="description" content="Organizá tu lista del súper por categoría y volvé a usarla en la próxima compra.">
+  <meta name="apple-mobile-web-app-title" content="Mi Compra">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./assets/icon-192.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+  <title>Mi Compra</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner shell">
+      <a class="brand" href="#lista" data-nav="lista">
+        <span class="brand-mark" data-icon="basket"></span>
+        <span>Mi Compra</span>
+      </a>
+      <nav class="navigation" aria-label="Secciones">
+        <a href="#lista" data-nav="lista" aria-current="page"><span data-icon="list"></span> Mi lista</a>
+        <a href="#historial" data-nav="historial"><span data-icon="history"></span> Historial</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div id="storage-error" class="storage-error" role="status" hidden>El navegador bloqueó el almacenamiento. Los cambios se conservarán mientras esta página siga abierta.</div>
+    <section id="list-view" aria-labelledby="list-title">
+      <header class="hero">
+        <div class="hero-art" aria-hidden="true"></div>
+        <div class="hero-content">
+          <h1 id="list-title">Mi lista de compras</h1>
+          <p id="hero-caption">Marcá los productos a medida que los ponés en el changuito.</p>
+          <div class="hero-progress">
+            <div class="progress-caption"><span id="progress-label"></span><strong id="progress-value"></strong></div>
+            <progress id="progress" aria-labelledby="progress-label" max="1" value="0"></progress>
+          </div>
+        </div>
+      </header>
+
+      <div id="list-tools" class="list-tools">
+        <div class="section-title">
+          <h2>Productos</h2>
+          <span id="item-count" class="item-count"></span>
+        </div>
+        <button type="button" id="add-product" class="button button-add"><span data-icon="plus"></span> Agregar producto</button>
+        <div class="filters" role="group" aria-label="Filtrar productos">
+          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" data-filter="pending" aria-pressed="false">Pendientes</button>
+          <button type="button" data-filter="checked" aria-pressed="false">Comprados</button>
+        </div>
+      </div>
+
+      <div id="products" class="product-grid"></div>
+      <div id="list-empty" class="empty" hidden></div>
+
+      <footer id="shopping-dock" class="shopping-dock">
+        <div class="dock-inner shell">
+          <div class="dock-status">
+            <span id="dock-icon" class="dock-icon" data-icon="basket"></span>
+            <div>
+              <strong id="dock-title"></strong>
+              <span id="dock-detail"></span>
+            </div>
+          </div>
+          <button type="button" id="finish-shopping" class="button button-primary"><span data-icon="check"></span> Finalizar compra</button>
+          <button type="button" id="repeat-shopping" class="button button-primary" hidden><span data-icon="refresh"></span> Volver a usar la lista</button>
+        </div>
+      </footer>
+    </section>
+
+    <section id="history-view" class="history-view" aria-labelledby="history-title" hidden>
+      <div class="history-heading">
+        <span class="history-mark" data-icon="history"></span>
+        <h1 id="history-title">Historial de compras</h1>
+      </div>
+      <div id="history-entries" class="history-entries"></div>
+    </section>
+  </main>
+
+  <dialog id="product-dialog" aria-labelledby="product-dialog-title">
+    <form id="product-form">
+      <header class="dialog-header">
+        <h2 id="product-dialog-title">Agregar producto</h2>
+        <button type="button" class="icon-button" data-close="product-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <div class="field">
+        <label for="product-name">Nombre</label>
+        <input id="product-name" name="name" placeholder="Ej. Pan integral" maxlength="80" required autofocus>
+      </div>
+      <div class="field field-select">
+        <label for="product-category">Categoría</label>
+        <select id="product-category" name="category"></select>
+        <span class="select-icon" data-icon="chevronDown"></span>
+      </div>
+      <div class="field">
+        <label for="product-quantity">Cantidad <span class="field-hint">(opcional)</span></label>
+        <input id="product-quantity" name="quantity" placeholder="Ej. 1 kg o 2 paquetes" maxlength="40">
+      </div>
+      <footer class="dialog-actions">
+        <button type="button" id="delete-product" class="button button-delete" hidden><span data-icon="trash"></span> Eliminar</button>
+        <button type="submit" class="button button-primary" id="save-product">Agregar a la lista</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="finish-dialog" aria-labelledby="finish-title">
+    <form id="finish-form">
+      <header class="dialog-header">
+        <h2 id="finish-title">Finalizar compra</h2>
+        <button type="button" class="icon-button" data-close="finish-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <p id="finish-summary" class="dialog-copy"></p>
+      <p class="dialog-copy">Tu lista completa quedará guardada. Podés desmarcar todos los productos al empezar otra compra.</p>
+      <footer class="dialog-actions">
+        <button type="button" class="button button-secondary" data-close="finish-dialog">Seguir comprando</button>
+        <button type="submit" class="button button-primary">Finalizar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden>
+    <span data-icon="check"></span>
+    <span id="toast-text" role="status"></span>
+    <button type="button" id="undo" hidden>Deshacer</button>
+    <button type="button" class="icon-button" id="dismiss-toast" aria-label="Cerrar aviso"><span data-icon="close"></span></button>
+  </div>
+</body>
+</html>
