@@ -2,6 +2,8 @@
 
 Lista de compras personal, agrupada por categorías. Podés agregar, editar y eliminar productos, asignar cantidades y marcar lo comprado.
 
+En **Categorías**, tocá **Nueva categoría** para crear una o usá el lápiz para cambiar su nombre y color. Los productos siguen asignados al editar la categoría.
+
 Al finalizar una compra, la app conserva una copia en el historial. Al tocar **Volver a usar la lista**, desmarca todos los productos de la lista activa y conserva sus nombres, categorías y cantidades.
 
 ## Android

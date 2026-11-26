@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8f8f2">
+  <meta name="theme-color" content="#f6f7f1">
   <meta name="description" content="Organizá tu lista del súper por categoría y volvé a usarla en la próxima compra.">
   <meta name="apple-mobile-web-app-title" content="Mi Compra">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -22,8 +22,9 @@
         <span>Mi Compra</span>
       </a>
       <nav class="navigation" aria-label="Secciones">
-        <a href="#lista" data-nav="lista" aria-current="page"><span data-icon="list"></span> Mi lista</a>
-        <a href="#historial" data-nav="historial"><span data-icon="history"></span> Historial</a>
+        <a href="#lista" data-nav="lista" aria-current="page"><span class="nav-icon" data-icon="list"></span><span>Mi lista</span></a>
+        <a href="#categorias" data-nav="categorias"><span class="nav-icon" data-icon="tag"></span><span>Categorías</span></a>
+        <a href="#historial" data-nav="historial"><span class="nav-icon" data-icon="history"></span><span>Historial</span></a>
       </nav>
     </div>
   </header>
@@ -35,9 +36,9 @@
         <div class="hero-art" aria-hidden="true"></div>
         <div class="hero-content">
           <h1 id="list-title">Mi lista de compras</h1>
-          <p id="hero-caption">Marcá los productos a medida que los ponés en el changuito.</p>
+          <p id="hero-caption" hidden>Tu lista quedó guardada para la próxima compra.</p>
           <div class="hero-progress">
-            <div class="progress-caption"><span id="progress-label"></span><strong id="progress-value"></strong></div>
+            <div class="progress-caption"><span id="progress-label">Comprados</span><strong id="progress-value"></strong></div>
             <progress id="progress" aria-labelledby="progress-label" max="1" value="0"></progress>
           </div>
         </div>
@@ -48,7 +49,7 @@
           <h2>Productos</h2>
           <span id="item-count" class="item-count"></span>
         </div>
-        <button type="button" id="add-product" class="button button-add"><span data-icon="plus"></span> Agregar producto</button>
+        <button type="button" id="add-product" class="button button-add" aria-label="Agregar producto"><span data-icon="plus"></span> <span>Agregar<span class="add-product-label"> producto</span></span></button>
         <div class="filters" role="group" aria-label="Filtrar productos">
           <button type="button" data-filter="all" aria-pressed="true">Todos</button>
           <button type="button" data-filter="pending" aria-pressed="false">Pendientes</button>
@@ -74,11 +75,24 @@
       </footer>
     </section>
 
-    <section id="history-view" class="history-view" aria-labelledby="history-title" hidden>
-      <div class="history-heading">
-        <span class="history-mark" data-icon="history"></span>
-        <h1 id="history-title">Historial de compras</h1>
-      </div>
+    <section id="categories-view" class="subpage" aria-labelledby="categories-title" hidden>
+      <header class="page-heading">
+        <div class="page-title">
+          <span class="page-mark" data-icon="tag"></span>
+          <h1 id="categories-title">Categorías</h1>
+        </div>
+        <button type="button" id="add-category" class="button button-add"><span data-icon="plus"></span> Nueva categoría</button>
+      </header>
+      <ul id="categories" class="category-directory"></ul>
+    </section>
+
+    <section id="history-view" class="subpage" aria-labelledby="history-title" hidden>
+      <header class="page-heading">
+        <div class="page-title">
+          <span class="page-mark" data-icon="history"></span>
+          <h1 id="history-title">Historial de compras</h1>
+        </div>
+      </header>
       <div id="history-entries" class="history-entries"></div>
     </section>
   </main>
@@ -105,6 +119,27 @@
       <footer class="dialog-actions">
         <button type="button" id="delete-product" class="button button-delete" hidden><span data-icon="trash"></span> Eliminar</button>
         <button type="submit" class="button button-primary" id="save-product">Agregar a la lista</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="category-dialog" aria-labelledby="category-dialog-title">
+    <form id="category-form">
+      <header class="dialog-header">
+        <h2 id="category-dialog-title">Nueva categoría</h2>
+        <button type="button" class="icon-button" data-close="category-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <div class="field">
+        <label for="category-name">Nombre</label>
+        <input id="category-name" name="name" aria-describedby="category-error" placeholder="Ej. Congelados" maxlength="45" required autofocus>
+        <p id="category-error" class="field-error" role="alert" hidden></p>
+      </div>
+      <fieldset class="field color-field">
+        <legend>Color</legend>
+        <div id="category-colors" class="color-choices"></div>
+      </fieldset>
+      <footer class="dialog-actions">
+        <button type="submit" class="button button-primary" id="save-category">Crear categoría</button>
       </footer>
     </form>
   </dialog>

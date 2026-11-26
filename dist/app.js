@@ -2,6 +2,7 @@ const icons = {
   basket: '<path d="m5 11 4-7m10 7-4-7M3 11h18l-2 8a1 1 0 0 1-1 .8H6a1 1 0 0 1-1-.8zM10 14v3m4-3v3"/>',
   list: '<rect x="6" y="4" width="13" height="17" rx="2"/><path d="M10 4V3h5v1m-5 5h5m-5 4h5m-5 4h3"/>',
   history: '<path d="M3 12a9 9 0 1 1 2.7 6.4M3 6v6h6m3-4v4l3 2"/>',
+  tag: '<path d="M4 4h8l8 8a2 2 0 0 1 0 2.8L14.8 20a2 2 0 0 1-2.8 0l-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
   edit: '<path d="M13.5 6.5 17.5 10.5M5 19l4.5-.9L20 7.6a1.4 1.4 0 0 0 0-2L18.4 4a1.4 1.4 0 0 0-2 0L5.9 14.5z"/>',
@@ -19,15 +20,26 @@ const icons = {
   other: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
 };
 
-const categories = [
-  { id: 'verduleria', label: 'Frutas y verduras', icon: 'leaf' },
-  { id: 'almacen', label: 'Almacén', icon: 'pantry' },
-  { id: 'lacteos', label: 'Lácteos y huevos', icon: 'milk' },
-  { id: 'limpieza', label: 'Limpieza', icon: 'clean' },
-  { id: 'carnes', label: 'Carnes y pescados', icon: 'meat' },
-  { id: 'panaderia', label: 'Panadería', icon: 'bread' },
-  { id: 'bebidas', label: 'Bebidas', icon: 'drinks' },
-  { id: 'otros', label: 'Otros', icon: 'other' },
+const defaultCategories = [
+  { id: 'verduleria', label: 'Frutas y verduras', icon: 'leaf', color: 'green' },
+  { id: 'almacen', label: 'Almacén', icon: 'pantry', color: 'orange' },
+  { id: 'lacteos', label: 'Lácteos y huevos', icon: 'milk', color: 'blue' },
+  { id: 'limpieza', label: 'Limpieza', icon: 'clean', color: 'violet' },
+  { id: 'carnes', label: 'Carnes y pescados', icon: 'meat', color: 'rose' },
+  { id: 'panaderia', label: 'Panadería', icon: 'bread', color: 'yellow' },
+  { id: 'bebidas', label: 'Bebidas', icon: 'drinks', color: 'teal' },
+  { id: 'otros', label: 'Otros', icon: 'other', color: 'gray' },
+];
+
+const categoryColors = [
+  ['green', 'Verde'],
+  ['orange', 'Naranja'],
+  ['blue', 'Azul'],
+  ['violet', 'Violeta'],
+  ['rose', 'Rosa'],
+  ['yellow', 'Amarillo'],
+  ['teal', 'Turquesa'],
+  ['gray', 'Gris'],
 ];
 
 const starterProducts = [
@@ -70,8 +82,14 @@ function element(tag, className, content) {
   return node;
 }
 
+function newId() {
+  const randomBytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function initialState() {
   return {
+    categories: defaultCategories.map((category) => ({ ...category })),
     products: starterProducts.map(([name, quantity, category], index) => ({
       id: `starter-${index}`, name, quantity, category, checked: false,
     })),
@@ -83,7 +101,10 @@ function initialState() {
 function readState() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved?.products) && Array.isArray(saved.history)) return saved;
+    if (Array.isArray(saved?.products) && Array.isArray(saved.history)) {
+      saved.categories ??= defaultCategories.map((category) => ({ ...category }));
+      return saved;
+    }
   } catch {
     $('storage-error').hidden = false;
   }
@@ -102,11 +123,23 @@ function writeState() {
 let state = readState();
 let filter = 'all';
 let editingId = null;
+let editingCategoryId = null;
 let toastTimeout;
 let undoChange;
 
 for (const host of document.querySelectorAll('[data-icon]')) host.replaceChildren(icon(host.dataset.icon));
-for (const category of categories) $('product-category').add(new Option(category.label, category.id));
+
+for (const [value, name] of categoryColors) {
+  const label = element('label', 'color-choice');
+  label.dataset.color = value;
+  const radio = element('input');
+  radio.type = 'radio';
+  radio.name = 'color';
+  radio.value = value;
+  radio.setAttribute('aria-label', name);
+  label.append(radio, icon('check'));
+  $('category-colors').append(label);
+}
 
 function productRow(product) {
   const row = element('li', 'product-row');
@@ -134,8 +167,10 @@ function productRow(product) {
       }
     }
   });
-  toggle.append(checkbox, element('span', 'product-name', product.name));
-  if (product.quantity) toggle.append(element('span', 'product-quantity', product.quantity));
+  const details = element('span', 'product-details');
+  details.append(element('span', 'product-name', product.name));
+  if (product.quantity) details.append(element('span', 'product-quantity', product.quantity));
+  toggle.append(checkbox, details);
   row.append(toggle);
 
   if (!state.completedAt) {
@@ -174,18 +209,15 @@ function updateCounts() {
   const completed = Boolean(state.completedAt);
 
   $('list-title').textContent = completed ? 'Compra finalizada' : 'Mi lista de compras';
-  $('hero-caption').textContent = completed
-    ? 'Tu lista quedó guardada para la próxima compra.'
-    : 'Marcá los productos a medida que los ponés en el changuito.';
-  $('progress-label').textContent = 'Progreso de la compra';
+  $('hero-caption').hidden = !completed;
   $('progress-value').textContent = `${checked} de ${total}`;
   $('progress').max = Math.max(total, 1);
   $('progress').value = checked;
   $('item-count').textContent = total;
   $('item-count').setAttribute('aria-label', `${total} productos en la lista`);
 
-  $('dock-title').textContent = checked === 1 ? '1 producto comprado' : `${checked} productos comprados`;
-  $('dock-detail').textContent = pending === 1 ? '1 pendiente' : `${pending} pendientes`;
+  $('dock-title').textContent = completed ? 'Lista guardada' : `${pending} pendiente${pending === 1 ? '' : 's'}`;
+  $('dock-detail').textContent = completed ? 'Para la próxima compra' : `de ${total} producto${total === 1 ? '' : 's'}`;
   $('dock-icon').replaceChildren(icon(completed ? 'check' : 'basket'));
   $('finish-shopping').disabled = !checked;
   $('finish-shopping').hidden = completed;
@@ -194,7 +226,13 @@ function updateCounts() {
 }
 
 function categoryOf(product) {
-  return categories.some(({ id }) => id === product.category) ? product.category : 'otros';
+  return state.categories.some(({ id }) => id === product.category) ? product.category : 'otros';
+}
+
+function categoryIcon(category) {
+  const mark = element('span', 'category-icon');
+  mark.append(icon(category.icon));
+  return mark;
 }
 
 function setEmpty(container, title, copy) {
@@ -215,18 +253,17 @@ function renderList() {
   }
 
   const cards = [];
-  for (const category of categories) {
+  for (const category of state.categories) {
     const products = grouped.get(category.id);
     if (!products?.length) continue;
     const card = element('section', 'category');
     card.dataset.category = category.id;
+    card.dataset.color = category.color;
     const header = element('header', 'category-header');
-    const mark = element('span', 'category-icon');
-    mark.append(icon(category.icon));
     const title = element('h3', '', category.label);
     title.id = `category-${category.id}`;
     card.setAttribute('aria-labelledby', title.id);
-    header.append(mark, title, element('span', 'category-count'));
+    header.append(categoryIcon(category), title, element('span', 'category-count'));
     const list = element('ul', 'category-list');
     list.append(...products.map(productRow));
     card.append(header, list);
@@ -249,6 +286,34 @@ function renderList() {
   } else {
     setEmpty(empty, '¡Ya marcaste todos los productos!', 'Podés finalizar la compra cuando quieras.');
   }
+}
+
+function renderCategories() {
+  const counts = new Map();
+  for (const product of state.products) {
+    const id = categoryOf(product);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+
+  const rows = state.categories.map((category) => {
+    const count = counts.get(category.id) ?? 0;
+    const row = element('li', 'category-entry');
+    row.dataset.color = category.color;
+    const details = element('div', 'category-details');
+    details.append(
+      element('h2', '', category.label),
+      element('p', '', `${count} producto${count === 1 ? '' : 's'}`),
+    );
+    const edit = element('button', 'icon-button edit-category');
+    edit.type = 'button';
+    edit.id = `edit-category-${category.id}`;
+    edit.setAttribute('aria-label', `Editar categoría ${category.label}`);
+    edit.append(icon('edit'));
+    edit.addEventListener('click', () => openCategory(category));
+    row.append(categoryIcon(category), details, edit);
+    return row;
+  });
+  $('categories').replaceChildren(...rows);
 }
 
 function renderHistory() {
@@ -283,15 +348,18 @@ function renderHistory() {
 }
 
 function renderView() {
-  const history = location.hash === '#historial';
-  $('list-view').hidden = history;
-  $('history-view').hidden = !history;
+  const views = [
+    { name: 'lista', id: 'list-view', render: renderList },
+    { name: 'categorias', id: 'categories-view', render: renderCategories },
+    { name: 'historial', id: 'history-view', render: renderHistory },
+  ];
+  const active = views.find(({ name }) => `#${name}` === location.hash) ?? views[0];
+  for (const view of views) $(view.id).hidden = view !== active;
   for (const link of document.querySelectorAll('.navigation [data-nav]')) {
-    if ((link.dataset.nav === 'historial') === history) link.setAttribute('aria-current', 'page');
+    if (link.dataset.nav === active.name) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  if (history) renderHistory();
-  else renderList();
+  active.render();
 }
 
 function openProduct(product) {
@@ -302,9 +370,32 @@ function openProduct(product) {
   $('delete-product').hidden = !product;
   $('product-name').setCustomValidity('');
   $('product-name').value = product?.name ?? '';
-  $('product-category').value = product ? categoryOf(product) : 'verduleria';
+  const select = $('product-category');
+  select.replaceChildren(...state.categories.map(({ id, label }) => new Option(label, id)));
+  select.value = product ? categoryOf(product) : state.categories[0].id;
   $('product-quantity').value = product?.quantity ?? '';
   $('product-dialog').showModal();
+}
+
+function setCategoryError(message = '') {
+  $('category-error').textContent = message;
+  $('category-error').hidden = !message;
+  if (message) $('category-name').setAttribute('aria-invalid', 'true');
+  else $('category-name').removeAttribute('aria-invalid');
+}
+
+function openCategory(category) {
+  editingCategoryId = category?.id ?? null;
+  $('category-dialog-title').textContent = category ? 'Editar categoría' : 'Nueva categoría';
+  $('save-category').textContent = category ? 'Guardar cambios' : 'Crear categoría';
+  $('category-name').value = category?.label ?? '';
+  $('category-form').elements.color.value = category?.color ?? 'green';
+  setCategoryError();
+  $('category-dialog').showModal();
+}
+
+function compareCategoryLabel(label) {
+  return label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es-AR');
 }
 
 function dismissToast() {
@@ -330,6 +421,32 @@ function focusProduct(id) {
 $('add-product').addEventListener('click', () => openProduct());
 $('product-name').addEventListener('input', () => $('product-name').setCustomValidity(''));
 
+$('add-category').addEventListener('click', () => openCategory());
+$('category-name').addEventListener('input', () => setCategoryError());
+
+$('category-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const label = $('category-name').value.trim().replace(/\s+/g, ' ');
+  const duplicate = state.categories.some((category) => (
+    category.id !== editingCategoryId && compareCategoryLabel(category.label) === compareCategoryLabel(label)
+  ));
+  if (!label || duplicate) {
+    setCategoryError(label ? 'Ya hay una categoría con ese nombre.' : 'Escribí un nombre para la categoría.');
+    $('category-name').focus();
+    return;
+  }
+
+  const color = event.currentTarget.elements.color.value;
+  const category = state.categories.find(({ id }) => id === editingCategoryId);
+  if (category) Object.assign(category, { label, color });
+  else state.categories.push({ id: newId(), label, color, icon: 'tag' });
+  writeState();
+  $('category-dialog').close();
+  renderCategories();
+  (category ? $(`edit-category-${category.id}`) : $('add-category')).focus({ preventScroll: true });
+  showToast(category ? 'Categoría actualizada' : 'Categoría creada');
+});
+
 $('product-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (state.completedAt) return $('product-dialog').close();
@@ -351,9 +468,7 @@ $('product-form').addEventListener('submit', (event) => {
     if (!product) return $('product-dialog').close();
     Object.assign(product, fields);
   } else {
-    const randomBytes = crypto.getRandomValues(new Uint8Array(16));
-    const id = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    product = { id, ...fields, checked: false };
+    product = { id: newId(), ...fields, checked: false };
     state.products.push(product);
     if (filter === 'checked') filter = 'all';
   }
