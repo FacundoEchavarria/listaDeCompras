@@ -1,0 +1,12 @@
+{
+  "projectId": "mi-proyecto",
+  "web": {
+    "apiKey": "CLAVE_PUBLICA_WEB",
+    "appId": "1:NUMERO:web:ID"
+  },
+  "android": {
+    "apiKey": "CLAVE_PUBLICA_ANDROID",
+    "appId": "1:NUMERO:android:ID",
+    "webClientId": "CLIENTE_OAUTH_WEB.apps.googleusercontent.com"
+  }
+}

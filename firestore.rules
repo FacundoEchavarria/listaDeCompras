@@ -1,0 +1,183 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function googleAccount() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function email() {
+      return request.auth.token.email.lower();
+    }
+
+    function owner() {
+      return googleAccount()
+        && exists(/databases/$(database)/documents/setup/family)
+        && get(/databases/$(database)/documents/setup/family).data.owner == email();
+    }
+
+    function member() {
+      return googleAccount() && (owner()
+        || exists(/databases/$(database)/documents/families/home/members/$(email())));
+    }
+
+    function familyPath() {
+      return /databases/$(database)/documents/families/home;
+    }
+
+    function listPath(space, list) {
+      return /databases/$(database)/documents/families/home/spaces/$(space)/lists/$(list);
+    }
+
+    function spaceAccess(space) {
+      return member() && get(familyPath()).data.space == space
+        && (get(familyPath()).data.ready || owner());
+    }
+
+    function activeList(space, list) {
+      return get(familyPath()).data.ready && get(familyPath()).data.active == list
+        && get(familyPath()).data.space == space;
+    }
+
+    function validGroup(data) {
+      return data.keys().hasAll(['space', 'active', 'ready'])
+        && data.keys().hasOnly(['space', 'active', 'ready'])
+        && data.space is string && data.active is string && data.ready is bool;
+    }
+
+    function switchedList() {
+      let old = resource.data;
+      let next = request.resource.data;
+      return member() && old.ready && next.ready && next.space == old.space
+        && next.active != old.active
+        && get(listPath(old.space, next.active)).data.status == 'draft'
+        && get(listPath(old.space, next.active)).data.createdBy == request.auth.uid
+        && getAfter(listPath(old.space, next.active)).data.status == 'open'
+        && getAfter(listPath(old.space, old.active)).data.status in ['completed', 'discarded'];
+    }
+
+    function validList(data) {
+      return data.keys().hasAll(['status', 'revision', 'createdBy', 'completedAt'])
+        && data.keys().hasOnly(['status', 'revision', 'createdBy', 'completedAt'])
+        && data.status in ['draft', 'open', 'completed', 'discarded']
+        && data.revision is int && data.revision >= 0 && data.createdBy is string
+        && (data.completedAt == null || data.completedAt is timestamp);
+    }
+
+    function nonEmptyText(value, limit) {
+      return value is string && value.size() > 0 && value.size() <= limit;
+    }
+
+    function validRecord(kind, data) {
+      return data.position is number && (
+        (kind == 'catalog'
+          && data.keys().hasOnly(['name', 'category', 'quantity', 'position'])
+          && nonEmptyText(data.name, 80)
+          && data.category is string && data.quantity is string && data.quantity.size() <= 40)
+        || (kind == 'categories'
+          && data.keys().hasOnly(['label', 'icon', 'color', 'position'])
+          && nonEmptyText(data.label, 45)
+          && data.icon in ['leaf', 'pantry', 'milk', 'clean', 'meat', 'bread', 'drinks', 'other', 'tag']
+          && data.color in ['green', 'orange', 'blue', 'violet', 'rose', 'yellow', 'teal', 'gray'])
+        || (kind == 'templates'
+          && data.keys().hasOnly(['name', 'items', 'position'])
+          && nonEmptyText(data.name, 55)
+          && data.items is list && data.items.size() > 0)
+      );
+    }
+
+    match /setup/family {
+      allow get: if owner();
+    }
+
+    match /families/home {
+      allow get: if member();
+      allow create: if owner() && validGroup(request.resource.data)
+        && !request.resource.data.ready && request.resource.data.active == '';
+      allow update: if validGroup(request.resource.data) && (
+        (owner() && !resource.data.ready && (
+          (!request.resource.data.ready && request.resource.data.active == '')
+          || (request.resource.data.ready
+            && request.resource.data.space == resource.data.space
+            && getAfter(listPath(request.resource.data.space, request.resource.data.active)).data.status == 'open')
+        ))
+        || switchedList()
+      );
+
+      match /members/{address} {
+        allow get: if owner() || (googleAccount() && email() == address);
+        allow list, delete: if owner();
+        allow create, update: if owner()
+          && address == address.lower()
+          && address.matches('[^ @/]+@[^ @/]+\\.[^ @/]+')
+          && request.resource.data.keys().hasOnly(['email'])
+          && request.resource.data.email == address;
+      }
+
+      match /spaces/{space}/{kind}/{id} {
+        allow read: if kind in ['catalog', 'categories', 'templates'] && spaceAccess(space);
+        allow create, update: if kind in ['catalog', 'categories', 'templates'] && spaceAccess(space)
+          && validRecord(kind, request.resource.data);
+        allow delete: if kind in ['catalog', 'templates'] && spaceAccess(space);
+      }
+
+      match /spaces/{space}/lists/{list} {
+        allow read: if spaceAccess(space);
+        allow create: if spaceAccess(space) && validList(request.resource.data)
+          && request.resource.data.status == 'draft' && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.revision == 0 && request.resource.data.completedAt == null;
+        allow update: if spaceAccess(space) && validList(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy && (
+          (resource.data.status == 'draft' && resource.data.createdBy == request.auth.uid
+            && request.resource.data.status == 'open'
+            && request.resource.data.revision == resource.data.revision
+            && request.resource.data.completedAt == null
+            && getAfter(familyPath()).data.active == list && getAfter(familyPath()).data.ready)
+          || (resource.data.status == 'open' && activeList(space, list) && (
+            (request.resource.data.status == 'open'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revision'])
+              && request.resource.data.revision == resource.data.revision + 1)
+            || (request.resource.data.status == 'completed'
+              && request.resource.data.revision == resource.data.revision
+              && request.resource.data.completedAt == request.time)
+            || (request.resource.data.status == 'discarded'
+              && request.resource.data.revision == resource.data.revision
+              && request.resource.data.completedAt == null
+              && getAfter(familyPath()).data.active != list)
+          ))
+        );
+
+        match /items/{product} {
+          function writable() {
+            let before = get(listPath(space, list)).data;
+            return spaceAccess(space) && (
+              (before.status == 'draft' && before.createdBy == request.auth.uid)
+              || (activeList(space, list) && before.status == 'open'
+                && getAfter(listPath(space, list)).data.status == 'open'
+                && getAfter(listPath(space, list)).data.revision == before.revision + 1)
+            );
+          }
+
+          function validItem() {
+            let data = request.resource.data;
+            return data.keys().hasAll(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position'])
+              && data.keys().hasOnly(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position'])
+              && data.catalogId == product && data.creation is string && data.category is string
+              && data.name is string && data.quantity is string && data.checked is bool && data.position is number;
+          }
+
+          allow read: if spaceAccess(space)
+            && (get(listPath(space, list)).data.status in ['open', 'completed']
+              || get(listPath(space, list)).data.createdBy == request.auth.uid);
+          allow create: if writable() && validItem() && request.resource.data.checked == false;
+          allow update: if writable() && validItem()
+            && request.resource.data.creation == resource.data.creation
+            && request.resource.data.position == resource.data.position;
+          allow delete: if writable();
+        }
+      }
+    }
+  }
+}

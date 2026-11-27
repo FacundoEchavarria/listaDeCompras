@@ -1,0 +1,19 @@
+{
+  "name": "mi-compra",
+  "version": "1.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:web": "node scripts/build-web.js",
+    "test:family": "node --test tests/family-core.test.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-mi-compra 'node --test tests/firestore-rules.test.js'"
+  },
+  "dependencies": {
+    "firebase": "12.5.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "5.0.0",
+    "esbuild": "0.25.12",
+    "firebase-tools": "14.21.0"
+  }
+}

@@ -34,6 +34,7 @@ public final class MainActivity extends Activity {
     private static final String EXPORT_PREFIX = "mi-compra-export-";
 
     private WebView webView;
+    private FamilyBridge familyBridge;
     private File pendingExport;
 
     @Override
@@ -54,6 +55,7 @@ public final class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(getColor(R.color.canvas));
         configureWebView(webView);
+        familyBridge = new FamilyBridge(this, webView, "https://" + ASSET_HOST);
         content.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -204,6 +206,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (familyBridge != null) familyBridge.close();
         if (webView != null) {
             if (webView.getParent() instanceof ViewGroup parent) {
                 parent.removeView(webView);

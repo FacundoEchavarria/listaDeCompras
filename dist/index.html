@@ -22,6 +22,10 @@
         <span class="brand-mark" data-icon="basket"></span>
         <span>Mi Compra</span>
       </a>
+      <div class="workspace-switch" role="group" aria-label="Espacio de compras">
+        <button type="button" id="workspace-personal" aria-pressed="true">Personal</button>
+        <button type="button" id="workspace-family" aria-pressed="false">Familia</button>
+      </div>
       <nav class="navigation" aria-label="Secciones">
         <a href="#lista" data-nav="lista" aria-current="page"><span class="nav-icon" data-icon="list"></span><span>Mi lista</span></a>
         <a href="#productos" data-nav="productos"><span class="nav-icon" data-icon="basket"></span><span>Productos</span></a>
@@ -33,6 +37,23 @@
 
   <main class="shell">
     <div id="storage-error" class="storage-error" role="status" hidden>El navegador bloqueó el almacenamiento. Los cambios se conservarán mientras esta página siga abierta.</div>
+    <aside id="family-bar" class="family-bar" hidden>
+      <p id="family-status" role="status"></p>
+      <button type="button" id="family-settings" class="button button-secondary">Grupo familiar</button>
+    </aside>
+    <section id="family-access" class="subpage" aria-labelledby="family-title" hidden>
+      <header class="page-heading">
+        <h1 id="family-title">Mi Compra Familiar</h1>
+      </header>
+      <div class="family-panel">
+        <p id="family-access-note" role="status"></p>
+        <div class="family-actions">
+          <button type="button" id="family-sign-in" class="button button-primary" hidden>Entrar con Google</button>
+          <button type="button" id="family-start-import" class="button button-primary" hidden>Copiar datos de este celular</button>
+          <button type="button" id="family-access-sign-out" class="button button-secondary" hidden>Cerrar sesión</button>
+        </div>
+      </div>
+    </section>
     <section id="list-view" aria-labelledby="list-title">
       <header class="hero">
         <div class="hero-top">
@@ -303,6 +324,58 @@
         <button type="button" class="button button-secondary" data-close="use-template-dialog">Cancelar</button>
         <button type="submit" class="button button-primary">Reemplazar</button>
       </footer>
+    </form>
+  </dialog>
+
+  <dialog id="family-dialog" aria-labelledby="family-dialog-title">
+    <header class="dialog-header">
+      <h2 id="family-dialog-title">Grupo familiar</h2>
+      <button type="button" class="icon-button" data-close="family-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+    </header>
+    <p id="family-email" class="dialog-copy"></p>
+    <div id="family-members-section" hidden>
+      <form id="family-member-form">
+        <div class="field">
+          <label for="family-member-email">Autorizar un correo de Google</label>
+          <input type="email" id="family-member-email" maxlength="254" placeholder="nombre@gmail.com" required>
+        </div>
+        <button type="submit" class="button button-add family-invite">Autorizar</button>
+      </form>
+      <ul id="family-members" class="order-rows"></ul>
+      <button type="button" id="family-copy-link" class="button button-secondary">Copiar enlace para iPhone</button>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="family-sign-out" class="button button-secondary">Cerrar sesión</button>
+    </div>
+    <p id="family-settings-note" class="dialog-copy" role="status"></p>
+  </dialog>
+
+  <dialog id="family-import-dialog" aria-labelledby="family-import-title">
+    <form id="family-import-form">
+      <header class="dialog-header">
+        <h2 id="family-import-title">Copiar a Familia</h2>
+        <button type="button" class="icon-button" data-close="family-import-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <p id="family-import-summary" class="dialog-copy"></p>
+      <p class="dialog-copy">La lista familiar empieza con los productos pendientes. El historial anterior queda en Personal.</p>
+      <div class="dialog-actions">
+        <button type="button" class="button button-secondary" data-close="family-import-dialog">Cancelar</button>
+        <button type="submit" class="button button-primary">Copiar y activar Familia</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="family-sign-out-dialog" aria-labelledby="family-sign-out-title">
+    <form id="family-sign-out-form">
+      <header class="dialog-header">
+        <h2 id="family-sign-out-title">Cambios pendientes</h2>
+        <button type="button" class="icon-button" data-close="family-sign-out-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <p class="dialog-copy">Podés esperar a que se sincronicen o descartar los cambios pendientes para cerrar sesión.</p>
+      <div class="dialog-actions">
+        <button type="button" class="button button-secondary" data-close="family-sign-out-dialog">Esperar</button>
+        <button type="submit" class="button button-delete">Descartar y salir</button>
+      </div>
     </form>
   </dialog>
 

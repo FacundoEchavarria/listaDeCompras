@@ -70,6 +70,36 @@ h1, h2, h3, .brand { font-family: var(--display); }
   gap: 16px;
 }
 
+.workspace-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.workspace-switch button {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--forest);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.workspace-switch button[aria-pressed="true"] { background: var(--forest); color: var(--paper); }
+.family-bar, .family-panel { border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
+.family-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 12px; margin-top: 12px; }
+.family-bar p { font-weight: 700; }
+.family-bar button { flex-shrink: 0; min-height: 39px; }
+.family-panel { padding: 16px; }
+#family-title { font-size: clamp(1.7rem, 5vw, 2.7rem); line-height: 1; }
+.family-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.family-invite { margin-block: 10px; }
+#family-members { margin-bottom: 12px; max-height: 28vh; }
+#family-members .order-row .button { flex: none; min-height: 38px; }
+#family-settings-note { overflow-wrap: anywhere; }
+
 .brand, .navigation, .navigation a, .button, .section-title, .dock-status, .page-title {
   display: flex;
   align-items: center;
@@ -720,6 +750,8 @@ body:has(#list-view:not([hidden])) .toast { bottom: calc(var(--nav-height) + var
   .page-mark { width: 32px; height: 32px; }
   .filters button { padding-inline: 3px; font-size: .8125rem; }
   .navigation a { padding-inline: 1px; font-size: min(.8125rem, 4.5vw); }
+  .topbar-inner { gap: 6px; }
+  .workspace-switch button { padding-inline: 5px; font-size: .8125rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

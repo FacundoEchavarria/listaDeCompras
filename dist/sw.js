@@ -1,9 +1,13 @@
 const cachePrefix = 'mi-compra-shell-';
-const cacheName = cachePrefix + '5';
+const cacheName = cachePrefix + '6';
 
 const appFiles = [
   './index.html',
   './app.js',
+  './family.js',
+  './family-core.js',
+  './family-driver.js',
+  './family-config.json',
   './styles.css',
   './manifest.webmanifest',
   './assets/bricolage.woff2',

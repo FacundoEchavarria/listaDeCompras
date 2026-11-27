@@ -10,6 +10,25 @@ En **Mi lista → Listas habituales**, creá una lista desde el catálogo o copi
 
 Al finalizar una compra, la app conserva una copia en el historial. Al tocar **Volver a usar la lista**, desmarca todos los productos de la lista activa y conserva sus nombres, categorías y cantidades.
 
+## Mi Compra Familiar
+
+**Personal** conserva las compras de este dispositivo. **Familia** comparte catálogo, categorías, lista actual, habituales e historial nuevo con las cuentas de Google autorizadas. La cuenta administradora puede copiar los datos de un solo celular y autorizar o revocar familiares desde **Grupo familiar**.
+
+Después de entrar una vez con conexión, la app muestra la última lista disponible y sincroniza las ediciones cuando vuelve internet. Finalizar, reemplazar o reutilizar una compra familiar requiere conexión.
+
+### Activar en Firebase Spark
+
+1. En tu proyecto Spark, habilitá Google en Firebase Authentication y creá la base de Firestore en modo nativo. Conservá el plan Spark.
+2. Registrá la aplicación web y Android con el paquete `com.facundoechavarria.micompra`. Para Android, registrá las huellas SHA-1 y SHA-256 del certificado que firma el APK de distribución. Podés consultarlas con `apksigner verify --print-certs distribucion/MiCompra.apk`.
+3. Copiá `firebase.local.example.json` como `firebase.local.json` y completá la configuración pública de ambas aplicaciones. El `android.webClientId` es el identificador OAuth de tipo web del mismo proyecto. El archivo local se ignora en Git. Conservá las credenciales administrativas y la clave de firma fuera del código y del APK.
+4. En Firestore, creá `setup/family` con el campo `owner` igual al correo de Google del administrador en minúsculas. Creá también `families/home/members/<correo>` con un campo `email` del mismo valor. El administrador va a crear los datos del grupo al importar desde su celular.
+5. Con la sesión de Firebase del propietario autorizada, ejecutá `npm ci` y `npx firebase deploy --project ID_DEL_PROYECTO --only firestore:rules,hosting`. Usá `https://ID_DEL_PROYECTO.firebaseapp.com` como enlace para iPhone. Abrilo en Safari y agregalo a la pantalla de inicio desde **Compartir**.
+6. Compilá y firmá el APK con el mismo `firebase.local.json`. Probá el ingreso de dos familiares, el acceso denegado de una cuenta externa y una edición sin conexión antes de reemplazar el APK de distribución.
+
+### Validar en desarrollo
+
+`npm run test:family` prueba cómo se combinan los cambios por producto. `npm run test:rules` arranca el emulador local de Firestore y prueba las reglas, la copia inicial y la sincronización entre dos cuentas de prueba. Requiere Java y puede descargar el emulador. `npm run build:web` prepara los archivos en `build/web`.
+
 ## Android
 
 Descargá [Mi Compra en formato APK](distribucion/MiCompra.apk?raw=true) y abrí el archivo en un celular con Android 8.0 o posterior. Si Android te pide habilitar la instalación para la app con la que abriste el archivo, podés habilitarla para completar la instalación.

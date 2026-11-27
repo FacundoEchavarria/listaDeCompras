@@ -1,3 +1,5 @@
+import { Family } from './family.js';
+
 const icons = {
   basket: '<path d="m5 11 4-7m10 7-4-7M3 11h18l-2 8a1 1 0 0 1-1 .8H6a1 1 0 0 1-1-.8zM10 14v3m4-3v3"/>',
   list: '<rect x="6" y="4" width="13" height="17" rx="2"/><path d="M10 4V3h5v1m-5 5h5m-5 4h5m-5 4h3"/>',
@@ -141,6 +143,10 @@ function readState() {
 }
 
 function writeState() {
+  if (workspace === 'family') {
+    family.save(state);
+    return;
+  }
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
     $('storage-error').hidden = true;
@@ -149,7 +155,24 @@ function writeState() {
   }
 }
 
-let state = readState();
+function getPreference(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+
+function rememberPreference(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { /* The preference still applies in this session. */ }
+}
+
+let personal = readState();
+let state = personal;
+let workspace = getPreference('mi-compra.workspace', 'personal') === 'family' ? 'family' : 'personal';
+let familyOrder = getPreference('mi-compra.family-order', { list: 'original', catalog: 'original' });
+let familyVisible = false;
+let confirmedListVersion = null;
+let familyImportSource = null;
+const family = new Family(updateFamilyView);
 let filter = 'all';
 let editingListProductId = null;
 let editingCatalogProductId = null;
@@ -195,8 +218,10 @@ function productRow(product) {
   checkbox.setAttribute('aria-label', `${product.name}${product.quantity ? ', ' + product.quantity : ''}`);
   checkbox.addEventListener('change', () => {
     if (state.completedAt) return;
+    const current = state.products.find(({ id }) => id === product.id);
+    if (!current) return;
     const hadFocus = document.activeElement === checkbox;
-    product.checked = checkbox.checked;
+    current.checked = checkbox.checked;
     writeState();
     if (filter === 'all') {
       updateCounts();
@@ -595,17 +620,22 @@ function openTemplate(template) {
 
 function requestTemplate(template) {
   if (!state.products.length) {
-    applyTemplate(template);
+    applyTemplate(template, workspace === 'family' ? family.version : null);
     return;
   }
   templateToUse = template.id;
+  confirmedListVersion = workspace === 'family' ? family.version : null;
   $('use-template-note').textContent = `Vas a empezar con «${template.name}». Los productos de la lista actual se reemplazarán.`;
   $('use-template-dialog').showModal();
 }
 
-function applyTemplate(template) {
+function applyTemplate(template, version) {
   const products = catalogProductsFor(template);
   if (!products.length) return;
+  if (workspace === 'family') {
+    changeFamilyPurchase('replace', version, products);
+    return;
+  }
   const previous = state.products;
   const completedAt = state.completedAt;
   const replacement = products.map((product) => ({ ...product, id: newId(), checked: false }));
@@ -656,6 +686,7 @@ function renderHistory() {
 }
 
 function renderView() {
+  family.showPurchases(workspace === 'family' && location.hash === '#historial');
   const views = [
     { name: 'lista', id: 'list-view', render: renderList },
     { name: 'productos', id: 'catalog-view', render: renderCatalog },
@@ -663,13 +694,127 @@ function renderView() {
     { name: 'historial', id: 'history-view', render: renderHistory },
     { name: 'habituales', id: 'templates-view', render: renderTemplates },
   ];
+  if (workspace === 'family' && !familyVisible) {
+    for (const view of views) $(view.id).hidden = true;
+    return;
+  }
   const active = views.find(({ name }) => `#${name}` === location.hash) ?? views[0];
-  for (const view of views) $(view.id).hidden = view !== active;
+  for (const view of views) {
+    $(view.id).hidden = view !== active;
+    $(view.id).inert = workspace === 'family' && family.busy;
+  }
   for (const link of document.querySelectorAll('.navigation [data-nav]')) {
     if (link.dataset.nav === active.name || (active.name === 'habituales' && link.dataset.nav === 'lista')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   active.render();
+}
+
+function closeWorkspaceDialogs() {
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  dismissToast();
+  selection.clear();
+}
+
+function updateFamilyView() {
+  const sharing = workspace === 'family';
+  $('workspace-personal').setAttribute('aria-pressed', String(!sharing));
+  $('workspace-family').setAttribute('aria-pressed', String(sharing));
+  if (!sharing) {
+    $('family-bar').hidden = true;
+    $('family-access').hidden = true;
+    return;
+  }
+  const next = family.view(familyOrder);
+  if (familyVisible && !next) closeWorkspaceDialogs();
+  const changed = familyVisible !== Boolean(next) || (next && JSON.stringify(next) !== JSON.stringify(state));
+  familyVisible = Boolean(next);
+  if (changed || !next) state = next ?? personal;
+  $('family-bar').hidden = !familyVisible;
+  $('family-access').hidden = familyVisible;
+  $('family-settings').disabled = family.busy;
+  $('family-sign-in').hidden = family.phase !== 'signed-out';
+  $('family-sign-in').disabled = Boolean(family.closing);
+  $('family-start-import').hidden = !(family.phase === 'waiting' && family.owner);
+  $('family-start-import').disabled = family.busy;
+  $('family-access-sign-out').hidden = !family.account;
+  $('family-access-sign-out').disabled = family.busy;
+  const messages = {
+    loading: navigator.onLine ? 'Conectando con el grupo familiar…' : 'Conectate a internet para entrar a Familia.',
+    unconfigured: 'El grupo familiar todavía no está configurado en esta versión.',
+    'signed-out': 'Entrá con la cuenta de Google que autorizó quien administra el grupo.',
+    denied: 'Este correo todavía no está autorizado para entrar a Familia.',
+    waiting: family.owner ? 'Copiá la lista, el catálogo y las listas habituales de este celular.' : 'Esperá a que quien administra el grupo copie los datos iniciales.',
+    ready: 'Cargando los productos y la lista familiar…',
+    error: 'No pudimos conectar con Familia.',
+  };
+  $('family-access-note').textContent = family.closing ? 'Cerrando sesión…'
+    : family.busy ? 'Copiando los datos de este celular…' : family.message || messages[family.phase];
+  $('family-status').textContent = family.busy ? 'Guardando la compra…' : family.message
+    || (family.pendingChanges ? 'Cambios pendientes' : family.cached ? 'Sin conexión · Última lista guardada' : 'Familia · Al día');
+  if (changed || !familyVisible) renderView();
+  for (const view of document.querySelectorAll('main > section:not(#family-access)')) view.inert = family.busy;
+  if (changed && $('product-picker').open) renderPicker();
+  if ($('family-dialog').open) renderFamilySettings();
+}
+
+function selectWorkspace(next) {
+  if (workspace !== next) {
+    closeWorkspaceDialogs();
+    workspace = next;
+    filter = 'all';
+    familyVisible = false;
+    rememberPreference('mi-compra.workspace', next);
+  }
+  if (next === 'personal') {
+    state = personal;
+    updateFamilyView();
+    renderView();
+  } else {
+    updateFamilyView();
+    family.initialize();
+  }
+}
+
+function renderFamilySettings() {
+  $('family-email').textContent = family.account?.email ?? '';
+  $('family-members-section').hidden = !family.owner;
+  $('family-copy-link').hidden = !family.webUrl;
+  $('family-members').replaceChildren(...family.members.map(({ email }) => {
+    const row = element('li', 'order-row');
+    row.append(element('strong', '', email));
+    if (email !== family.account?.email?.toLowerCase()) {
+      const button = element('button', 'button button-secondary', 'Revocar');
+      button.type = 'button';
+      button.setAttribute('aria-label', `Revocar acceso de ${email}`);
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { await family.revoke(email); }
+        catch { $('family-settings-note').textContent = 'No pudimos revocar el acceso. Revisá la conexión.'; }
+        finally { button.disabled = false; }
+      });
+      row.append(button);
+    }
+    return row;
+  }));
+}
+
+async function changeFamilyPurchase(action, version, products) {
+  try {
+    await family.purchase(action, version, products);
+    if (workspace !== 'family') return;
+    filter = 'all';
+    if (action === 'replace') location.hash = 'lista';
+    showToast(action === 'finish' ? 'Compra guardada en el historial familiar' : 'Lista familiar lista para comprar');
+  } catch (error) {
+    const message = error.message === 'conflict' || error.message.includes('failed-precondition')
+      ? 'La lista familiar cambió. Revisala y volvé a confirmar.'
+      : error.message === 'pending'
+        ? 'Esperá a que se sincronicen los cambios de Familia.'
+        : 'Conectate a internet para completar esta acción en Familia.';
+    family.report(message);
+    if (workspace === 'family') showToast(message);
+  }
 }
 
 function openCatalogProduct(product) {
@@ -754,10 +899,79 @@ $('product-name').addEventListener('input', () => $('product-name').setCustomVal
 $('add-category').addEventListener('click', () => openCategory());
 $('category-name').addEventListener('input', () => setCategoryError());
 
+$('workspace-personal').addEventListener('click', () => selectWorkspace('personal'));
+$('workspace-family').addEventListener('click', () => selectWorkspace('family'));
+$('family-sign-in').addEventListener('click', () => family.signIn());
+$('family-settings').addEventListener('click', () => {
+  $('family-settings-note').textContent = '';
+  renderFamilySettings();
+  $('family-dialog').showModal();
+});
+$('family-copy-link').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(family.webUrl);
+    $('family-settings-note').textContent = 'Enlace copiado';
+  } catch {
+    $('family-settings-note').textContent = family.webUrl;
+  }
+});
+$('family-member-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submit = event.submitter;
+  submit.disabled = true;
+  try {
+    await family.invite($('family-member-email').value);
+    $('family-member-email').value = '';
+    $('family-settings-note').textContent = 'Correo autorizado. Ya puede entrar con Google.';
+  } catch {
+    $('family-settings-note').textContent = 'No pudimos autorizar el correo. Revisá la dirección y la conexión.';
+  } finally {
+    submit.disabled = false;
+  }
+});
+$('family-start-import').addEventListener('click', () => {
+  familyImportSource = JSON.parse(JSON.stringify(personal));
+  $('family-import-summary').textContent = `Vas a copiar ${familyImportSource.catalog.length} productos del catálogo, ${familyImportSource.templates.length} listas habituales y ${familyImportSource.products.length} productos de tu lista actual.`;
+  $('family-import-dialog').showModal();
+});
+$('family-import-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('family-import-dialog').close();
+  const source = familyImportSource;
+  familyImportSource = null;
+  if (!source) return;
+  try {
+    await family.importPersonal(source);
+    showToast('Los datos ya están disponibles en Familia');
+  } catch {
+    family.report('No se completó la copia. Conectate y volvé a intentar desde este celular.');
+  }
+});
+
+function requestFamilySignOut() {
+  if (family.busy) return;
+  if (family.pendingChanges) $('family-sign-out-dialog').showModal();
+  else {
+    closeWorkspaceDialogs();
+    family.signOut();
+  }
+}
+
+$('family-sign-out').addEventListener('click', requestFamilySignOut);
+$('family-access-sign-out').addEventListener('click', requestFamilySignOut);
+$('family-sign-out-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  closeWorkspaceDialogs();
+  family.signOut();
+});
+
 for (const [scope, render] of [['list', renderList], ['catalog', renderCatalog]]) {
   $(`${scope}-order`).addEventListener('change', (event) => {
     state.order[scope] = event.target.value;
-    writeState();
+    if (workspace === 'family') {
+      familyOrder = { ...state.order };
+      rememberPreference('mi-compra.family-order', familyOrder);
+    } else writeState();
     render();
   });
 }
@@ -845,7 +1059,7 @@ $('use-template-form').addEventListener('submit', (event) => {
   event.preventDefault();
   $('use-template-dialog').close();
   const template = state.templates.find(({ id }) => id === templateToUse);
-  if (template) applyTemplate(template);
+  if (template) applyTemplate(template, confirmedListVersion);
 });
 
 $('category-form').addEventListener('submit', (event) => {
@@ -975,6 +1189,7 @@ for (const button of document.querySelectorAll('[data-filter]')) {
 $('finish-shopping').addEventListener('click', () => {
   const checked = state.products.filter((product) => product.checked).length;
   if (!checked || state.completedAt) return;
+  confirmedListVersion = workspace === 'family' ? family.version : null;
   $('finish-summary').textContent = `Marcaste ${checked} de ${state.products.length} productos como comprados.`;
   $('finish-dialog').showModal();
 });
@@ -982,6 +1197,10 @@ $('finish-shopping').addEventListener('click', () => {
 $('finish-form').addEventListener('submit', (event) => {
   event.preventDefault();
   $('finish-dialog').close();
+  if (workspace === 'family') {
+    changeFamilyPurchase('finish', confirmedListVersion);
+    return;
+  }
   if (state.completedAt || !state.products.some((product) => product.checked)) return;
   state.completedAt = new Date().toISOString();
   state.history.unshift({
@@ -997,6 +1216,10 @@ $('finish-form').addEventListener('submit', (event) => {
 
 $('repeat-shopping').addEventListener('click', () => {
   if (!state.completedAt) return;
+  if (workspace === 'family') {
+    changeFamilyPurchase('reuse', family.version, state.products);
+    return;
+  }
   for (const product of state.products) product.checked = false;
   state.completedAt = null;
   filter = 'all';
@@ -1018,10 +1241,13 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
   renderView();
 });
+for (const event of ['online', 'offline']) window.addEventListener(event, updateFamilyView);
 
 window.addEventListener('storage', (event) => {
   if (event.key !== storageKey && event.key !== null) return;
-  state = readState();
+  personal = readState();
+  if (workspace === 'family') return;
+  state = personal;
   renderView();
   if ($('product-picker').open) renderPicker();
   if ($('template-dialog').open) {
@@ -1040,7 +1266,7 @@ window.addEventListener('storage', (event) => {
   }
 });
 
-renderView();
+selectWorkspace(workspace);
 
 if ('serviceWorker' in navigator && location.hostname !== 'appassets.androidplatform.net') {
   navigator.serviceWorker.register('./sw.js').catch((error) => {

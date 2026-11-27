@@ -1,0 +1,12 @@
+{
+  "firestore": {"rules": "firestore.rules"},
+  "hosting": {
+    "public": "build/web",
+    "predeploy": ["npm run build:web -- --release"],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "headers": [
+      {"source": "/sw.js", "headers": [{"key": "Cache-Control", "value": "no-cache"}]}
+    ]
+  },
+  "emulators": {"firestore": {"port": 8087}, "ui": {"enabled": false}}
+}
