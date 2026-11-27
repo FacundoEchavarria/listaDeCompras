@@ -178,6 +178,19 @@ test('authorized Google members share data, preserve edits and cannot alter a cl
     await until(() => admin.view(order)?.products.find(({ catalogId }) => catalogId === pear.id)?.unavailable
       && !parent.pendingChanges);
 
+    const removePear = parent.view(order);
+    const retainedPear = removePear.products.find(({ catalogId }) => catalogId === pear.id);
+    removePear.products = removePear.products.filter(({ catalogId }) => catalogId !== pear.id);
+    parent.save(removePear);
+    await until(() => admin.view(order)?.products.length === 1 && !parent.pendingChanges);
+    const undoPear = parent.view(order);
+    undoPear.products.push({ ...retainedPear, restoring: true });
+    parent.save(undoPear);
+    await until(() => admin.view(order)?.products.length === 2 && !parent.pendingChanges);
+    const restoredPear = admin.view(order).products.find(({ catalogId }) => catalogId === pear.id);
+    assert.notEqual(restoredPear.id, retainedPear.id);
+    assert.deepEqual({ ...restoredPear, id: retainedPear.id }, retainedPear);
+
     await disableNetwork(parentDb);
     const offline = parent.view(order);
     offline.products.push({ ...orange, catalogId: orange.id, checked: false });
@@ -187,6 +200,54 @@ test('authorized Google members share data, preserve edits and cannot alter a cl
     assert.equal(admin.view(order).products.length, 2);
     await enableNetwork(parentDb);
     await until(() => admin.view(order)?.products.length === 3 && !parent.pendingChanges);
+
+    await disableNetwork(parentDb);
+    const editOrange = parent.view(order);
+    editOrange.products.find(({ catalogId }) => catalogId === orange.id).note = 'Nota de la fila anterior';
+    parent.save(editOrange);
+    const removeOrangeOffline = parent.view(order);
+    removeOrangeOffline.products = removeOrangeOffline.products.filter(({ catalogId }) => catalogId !== orange.id);
+    parent.save(removeOrangeOffline);
+    const replaceOrange = admin.view(order);
+    const previousOrange = replaceOrange.products.find(({ catalogId }) => catalogId === orange.id);
+    replaceOrange.products = replaceOrange.products.filter(({ catalogId }) => catalogId !== orange.id);
+    admin.save(replaceOrange);
+    await until(() => admin.view(order)?.products.length === 2 && !admin.pendingChanges);
+    const addOrange = admin.view(order);
+    addOrange.products.push({ ...orange, catalogId: orange.id, checked: false, note: 'Nota nueva' });
+    admin.save(addOrange);
+    await until(() => admin.view(order)?.products.length === 3 && !admin.pendingChanges);
+    await enableNetwork(parentDb);
+    await until(() => parent.view(order)?.products.length === 3 && !parent.pendingChanges);
+    const replacement = parent.view(order).products.find(({ catalogId }) => catalogId === orange.id);
+    assert.notEqual(replacement.id, previousOrange.id);
+    assert.equal(replacement.note, 'Nota nueva');
+
+    const usualPath = group + '/spaces/' + first.space + '/templates/usual';
+    const usualAdmin = admin.view(order);
+    usualAdmin.templates[0].name = 'Los martes';
+    admin.save(usualAdmin);
+    await until(() => parent.view(order)?.templates[0].revision && !admin.pendingChanges);
+    const oldEdit = writeBatch(parentDb);
+    oldEdit.update(doc(parentDb, usualPath), {
+      name: 'Nombre de una revisión anterior', revision: 'b'.repeat(32), previousRevision: '',
+    });
+    await assertFails(oldEdit.commit());
+    const laterOfflineEdit = writeBatch(parentDb);
+    laterOfflineEdit.update(doc(parentDb, usualPath), {
+      name: 'Nombre editado dos veces sin conexión', revision: 'c'.repeat(32), previousRevision: 'b'.repeat(32),
+    });
+    await assertFails(laterOfflineEdit.commit());
+    assert.equal((await getDocFromServer(doc(adminDb, usualPath))).data().name, 'Los martes');
+
+    const removeUsual = parent.view(order);
+    const retainedUsual = removeUsual.templates.pop();
+    parent.save(removeUsual);
+    await until(() => admin.view(order)?.templates.length === 0 && !parent.pendingChanges);
+    const undoUsual = parent.view(order);
+    undoUsual.templates.push(retainedUsual);
+    parent.save(undoUsual);
+    await until(() => admin.view(order)?.templates[0]?.name === 'Los martes' && !parent.pendingChanges);
 
     const revision = admin.version;
     const newer = parent.view(order);

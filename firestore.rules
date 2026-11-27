@@ -82,8 +82,11 @@ service cloud.firestore {
           && data.icon in ['leaf', 'pantry', 'milk', 'clean', 'meat', 'bread', 'drinks', 'other', 'tag']
           && data.color in ['green', 'orange', 'blue', 'violet', 'rose', 'yellow', 'teal', 'gray'])
         || (kind == 'templates'
-          && data.keys().hasOnly(['name', 'items', 'position'])
+          && data.keys().hasOnly(['name', 'items', 'position', 'revision', 'previousRevision', 'removed'])
           && nonEmptyText(data.name, 55)
+          && (!('revision' in data) || data.revision.matches('[a-f0-9]{32}'))
+          && data.get('previousRevision', '') is string
+          && data.get('removed', false) is bool
           && data.items is list && data.items.size() > 0)
       );
     }
@@ -118,9 +121,18 @@ service cloud.firestore {
 
       match /spaces/{space}/{kind}/{id} {
         allow read: if kind in ['catalog', 'categories', 'templates'] && spaceAccess(space);
-        allow create, update: if kind in ['catalog', 'categories', 'templates'] && spaceAccess(space)
-          && validRecord(kind, request.resource.data);
-        allow delete: if kind in ['catalog', 'templates'] && spaceAccess(space);
+        allow create: if kind in ['catalog', 'categories', 'templates'] && spaceAccess(space)
+          && validRecord(kind, request.resource.data)
+          && (kind != 'templates' || (!('previousRevision' in request.resource.data)
+            && !request.resource.data.get('removed', false)));
+        allow update: if kind in ['catalog', 'categories', 'templates'] && spaceAccess(space)
+          && validRecord(kind, request.resource.data)
+          && (kind != 'templates' || (
+            request.resource.data.previousRevision == resource.data.get('revision', '')
+            && request.resource.data.revision != request.resource.data.previousRevision
+            && (!request.resource.data.get('removed', false) || request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['removed', 'revision', 'previousRevision']))));
+        allow delete: if kind == 'catalog' && spaceAccess(space);
       }
 
       match /spaces/{space}/lists/{list} {
@@ -163,22 +175,40 @@ service cloud.firestore {
           function validItem() {
             let data = request.resource.data;
             return data.keys().hasAll(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position'])
-              && data.keys().hasOnly(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position', 'note', 'unavailable'])
+              && data.keys().hasOnly(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position', 'note', 'unavailable', 'removed', 'restoredFrom'])
               && data.catalogId == product && data.creation is string && data.category is string
               && data.name is string && data.quantity is string && data.checked is bool && data.position is number
               && data.get('note', '') is string && data.get('note', '').size() <= 160
-              && data.get('unavailable', false) is bool && !(data.checked && data.get('unavailable', false));
+              && data.get('unavailable', false) is bool && !(data.checked && data.get('unavailable', false))
+              && data.get('removed', false) is bool && data.get('restoredFrom', '') is string;
+          }
+
+          function pending(data) {
+            return !data.checked && !data.get('unavailable', false);
           }
 
           allow read: if spaceAccess(space)
             && (get(listPath(space, list)).data.status in ['open', 'completed']
               || get(listPath(space, list)).data.createdBy == request.auth.uid);
           allow create: if writable() && validItem()
-            && !request.resource.data.checked && !request.resource.data.get('unavailable', false);
-          allow update: if writable() && validItem()
-            && request.resource.data.creation == resource.data.creation
-            && request.resource.data.position == resource.data.position;
-          allow delete: if writable();
+            && !request.resource.data.get('removed', false)
+            && !('restoredFrom' in request.resource.data) && pending(request.resource.data);
+          allow update: if writable() && validItem() && (
+            (!resource.data.get('removed', false)
+              && request.resource.data.creation == resource.data.creation
+              && request.resource.data.position == resource.data.position
+              && request.resource.data.get('restoredFrom', '') == resource.data.get('restoredFrom', '')
+              && (!request.resource.data.get('removed', false)
+                || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['removed'])))
+            || (resource.data.get('removed', false) && !request.resource.data.get('removed', false)
+              && request.resource.data.creation != resource.data.creation
+              && ((!('restoredFrom' in request.resource.data) && pending(request.resource.data))
+                || (request.resource.data.get('restoredFrom', '') == resource.data.creation
+                  && request.resource.data.position == resource.data.position
+                  && request.resource.data.checked == resource.data.checked
+                  && request.resource.data.get('unavailable', false) == resource.data.get('unavailable', false))))
+          );
+          allow delete: if writable() && get(listPath(space, list)).data.status == 'draft';
         }
       }
     }

@@ -101,10 +101,8 @@ public final class MainActivity extends Activity {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView webView, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                if (isPackagedAsset(url)) {
-                    return assets.shouldInterceptRequest(url);
-                }
-                return new WebResourceResponse(null, null, null);
+                WebResourceResponse asset = isPackagedAsset(url) ? assets.shouldInterceptRequest(url) : null;
+                return asset != null ? asset : new WebResourceResponse(null, null, null);
             }
         });
     }
@@ -152,9 +150,12 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != CREATE_CSV) return;
         try {
-            if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
-            if (pendingExport == null) throw new IOException("Export file missing");
-            try (OutputStream output = getContentResolver().openOutputStream(data.getData())) {
+            if (resultCode != RESULT_OK) return;
+            Uri destination = data == null ? null : data.getData();
+            if (pendingExport == null || destination == null || !"content".equals(destination.getScheme())) {
+                throw new IOException("Export file or destination missing");
+            }
+            try (OutputStream output = getContentResolver().openOutputStream(destination)) {
                 if (output == null) throw new IOException("Document stream unavailable");
                 Files.copy(pendingExport.toPath(), output);
             }

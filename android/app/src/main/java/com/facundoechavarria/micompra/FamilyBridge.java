@@ -10,6 +10,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.ClearCredentialException;
 import androidx.credentials.exceptions.GetCredentialException;
+import androidx.credentials.exceptions.NoCredentialException;
 import androidx.webkit.JavaScriptReplyProxy;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -27,7 +28,9 @@ import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.FirebaseFirestoreSettings;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.MemoryCacheSettings;
 import com.google.firebase.firestore.MetadataChanges;
 import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.firestore.SnapshotMetadata;
@@ -61,6 +64,8 @@ final class FamilyBridge {
     private FirebaseAuth.AuthStateListener authListener;
     private String webClientId;
     private CancellationSignal signInRequest;
+    private boolean clearingCache;
+    private boolean useMemoryCache;
     private boolean closed;
 
     FamilyBridge(Activity activity, WebView view, String assetOrigin) {
@@ -79,16 +84,17 @@ final class FamilyBridge {
     private void handle(String message, JavaScriptReplyProxy reply) {
         if (closed || message == null) return;
         String id = "";
+        String method = "";
         try {
             JSONObject request = new JSONObject(message);
             id = request.getString("id");
-            String method = request.getString("method");
+            method = request.getString("method");
             if (method.equals("init")) {
                 initialize(id, reply);
                 return;
             }
-            if (auth == null) {
-                error(reply, id, "config");
+            if (db == null && !method.equals("unwatch")) {
+                commandError(reply, id, method, "database");
                 return;
             }
             switch (method) {
@@ -101,11 +107,15 @@ final class FamilyBridge {
                 default -> error(reply, id, "command");
             }
         } catch (IOException | JSONException | IllegalArgumentException | IllegalStateException error) {
-            error(reply, id, "config");
+            commandError(reply, id, method, "config");
         }
     }
 
     private void initialize(String id, JavaScriptReplyProxy reply) throws IOException, JSONException {
+        if (clearingCache) {
+            error(reply, id, "in-progress");
+            return;
+        }
         if (auth == null) {
             JSONObject config;
             try (InputStream file = activity.getAssets().open("family-android.json")) {
@@ -130,8 +140,8 @@ final class FamilyBridge {
             }
             if (app == null) app = FirebaseApp.initializeApp(activity, options, "mi-compra-family");
             auth = FirebaseAuth.getInstance(app);
-            db = FirebaseFirestore.getInstance(app);
         }
+        if (db == null) db = openDatabase();
         if (authListener != null) auth.removeAuthStateListener(authListener);
         authListener = state -> {
             FirebaseUser user = state.getCurrentUser();
@@ -168,7 +178,7 @@ final class FamilyBridge {
                     @Override
                     public void onError(GetCredentialException failure) {
                         signInRequest = null;
-                        error(reply, id, "google-sign-in");
+                        error(reply, id, failure instanceof NoCredentialException ? "no-credentials" : "google-sign-in");
                     }
                 });
     }
@@ -176,8 +186,9 @@ final class FamilyBridge {
     private void signOut(String id, JavaScriptReplyProxy reply) {
         removeWatches();
         FirebaseFirestore previous = db;
-        db = null;
         auth.signOut();
+        db = null;
+        clearingCache = true;
         CredentialManager.create(activity).clearCredentialStateAsync(new ClearCredentialStateRequest(),
                 null, ui, new CredentialManagerCallback<Void, ClearCredentialException>() {
                     @Override public void onResult(Void ignored) {}
@@ -185,14 +196,26 @@ final class FamilyBridge {
                 });
         previous.terminate().onSuccessTask(ui, ignored -> previous.clearPersistence())
                 .addOnCompleteListener(ui, task -> {
+                    clearingCache = false;
                     if (closed) return;
-                    if (task.isSuccessful()) {
-                        db = FirebaseFirestore.getInstance(app);
-                        result(reply, id, null);
-                    } else {
-                        error(reply, id, "cache");
+                    useMemoryCache = !task.isSuccessful();
+                    try {
+                        db = openDatabase();
+                        if (useMemoryCache) error(reply, id, "cache");
+                        else result(reply, id, null);
+                    } catch (IllegalStateException failure) {
+                        error(reply, id, "database");
                     }
                 });
+    }
+
+    private FirebaseFirestore openDatabase() {
+        FirebaseFirestore instance = FirebaseFirestore.getInstance(app);
+        if (useMemoryCache) {
+            instance.setFirestoreSettings(new FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build()).build());
+        }
+        return instance;
     }
 
     private static String path(JSONObject command) throws JSONException {
@@ -393,8 +416,15 @@ final class FamilyBridge {
         send(reply, json("id", id, "error", value));
     }
 
+    private void commandError(JavaScriptReplyProxy reply, String id, String method, String value) {
+        if (method.equals("watch")) send(reply, json("event", "watch", "id", id, "error", value));
+        else error(reply, id, value);
+    }
+
     private void send(JavaScriptReplyProxy reply, JSONObject payload) {
-        if (!closed) reply.postMessage(payload.toString());
+        if (!closed && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            reply.postMessage(payload.toString());
+        }
     }
 
     private static void put(JSONObject target, String key, Object value) {

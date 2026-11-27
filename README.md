@@ -18,6 +18,8 @@ Al finalizar una compra, la app guarda en el historial los estados, cantidades y
 
 Después de entrar una vez con conexión, la app muestra la última lista disponible y sincroniza las ediciones cuando vuelve internet. Finalizar, reemplazar o reutilizar una compra familiar requiere conexión.
 
+Para actualizar un grupo que ya usa Familia a la versión 1.5.1, esperá a que los cambios de todos los celulares se sincronicen. Publicá las reglas y la versión web juntas e instalá el APK actualizado en todos los Android. Esta versión cambia cómo se sincronizan los productos y las listas habituales.
+
 ### Activar en Firebase Spark
 
 1. En tu proyecto Spark, habilitá Google en Firebase Authentication y creá la base de Firestore en modo nativo. Conservá el plan Spark.
@@ -29,7 +31,7 @@ Después de entrar una vez con conexión, la app muestra la última lista dispon
 
 ### Validar en desarrollo
 
-`npm run test:family` prueba cómo se combinan los cambios por producto. `npm run test:rules` arranca el emulador local de Firestore y prueba las reglas, la copia inicial y la sincronización entre dos cuentas de prueba. Requiere Java y puede descargar el emulador. `npm run build:web` prepara los archivos en `build/web`.
+`npm run test:local` prueba la lectura de datos locales y la conservación de las compras anteriores. `npm run test:family` prueba cómo se combinan los cambios. `npm run test:rules` arranca el emulador local de Firestore y prueba las reglas, la copia inicial y la sincronización entre dos cuentas de prueba. Requiere Java y puede descargar el emulador. `npm run build:web` prepara los archivos en `build/web`.
 
 ## Android
 

@@ -1,8 +1,10 @@
 import { connectFamilyDriver } from './family-driver.js';
-import { familyPath, id, copy, write, check, bumpRevision, byPosition, itemData, itemView, recordChanges, shoppingChanges, applyWrites } from './family-core.js';
+import { familyPath, id, copy, write, check, bumpRevision, byPosition, itemData, visibleItems, recordChanges, templateChanges, shoppingChanges, applyWrites } from './family-core.js';
+import { templateItems } from './saved-data.js';
 
 const allowKey = 'mi-compra.family-account';
 const ownerPath = 'setup/family';
+const receiptsPerPage = 12;
 const denied = (error) => (error?.code ?? error?.message)?.includes('permission-denied');
 
 function storedAccount() {
@@ -25,26 +27,40 @@ export class Family {
     this.pending = new Map();
     this.members = [];
     this.showHistory = false;
+    this.historyLimit = receiptsPerPage;
   }
 
   async initialize() {
+    if (this.initialized) return;
     if (this.initializing) return this.initializing;
+    this.phase = 'loading';
+    this.needsReconnect = false;
+    this.message = '';
+    this.refresh();
     this.initializing = (async () => {
       try {
-        this.driver = await connectFamilyDriver();
+        this.driver ??= await connectFamilyDriver();
         const config = await this.driver?.init((account) => this.accountChanged(account), () => this.report('No pudimos entrar con Google. Volvé a intentar.'));
         if (!config) {
           this.phase = 'unconfigured';
         } else {
           this.webUrl = config.webUrl;
         }
+        this.initialized = true;
         this.refresh();
       } catch {
         this.phase = 'error';
+        this.needsReconnect = true;
         this.report('No pudimos abrir el grupo familiar.');
       }
-    })();
+    })().finally(() => { this.initializing = null; });
     return this.initializing;
+  }
+
+  reconnect() {
+    if (!this.needsReconnect || this.busy || this.closing) return;
+    if (!this.initialized) return this.initialize();
+    this.accountChanged(this.account, true);
   }
 
   refresh() {
@@ -62,53 +78,70 @@ export class Family {
   }
 
   stop(prefix = '') {
-    for (const [key, stop] of this.watches) {
+    for (const [key, registration] of this.watches) {
       if (!key.startsWith(prefix)) continue;
-      stop();
       this.watches.delete(key);
       this.snapshots.delete(key);
+      registration.stop?.();
     }
   }
 
   watch(path, many, onChange, onError = (error) => this.listenerError(error)) {
     if (this.watches.has(path)) return;
-    const account = this.account;
-    this.watches.set(path, this.driver.watch(path, many, (snapshot) => {
-      if (account !== this.account || !this.watches.has(path)) return;
-      this.snapshots.set(path, snapshot);
-      onChange?.(snapshot);
-      this.refresh();
-    }, (error) => {
-      if (account === this.account && this.watches.has(path)) {
-        this.watches.delete(path);
-        onError(error);
-      }
-    }));
+    const registration = {};
+    const isCurrent = () => this.watches.get(path) === registration;
+    const failed = (error) => {
+      if (!isCurrent()) return;
+      this.watches.delete(path);
+      this.snapshots.delete(path);
+      registration.stop?.();
+      onError(error);
+    };
+    this.watches.set(path, registration);
+    try {
+      registration.stop = this.driver.watch(path, many, (snapshot) => {
+        if (!isCurrent()) return;
+        this.snapshots.set(path, snapshot);
+        onChange?.(snapshot);
+        this.refresh();
+      }, failed);
+      if (!isCurrent()) registration.stop?.();
+    } catch (error) {
+      failed(error);
+    }
   }
 
   listenerError(error) {
     if (denied(error)) this.restrict();
-    else this.report('No pudimos actualizar Familia. Probá volver a entrar.');
+    else {
+      this.needsReconnect = true;
+      this.base = null;
+      this.report('No pudimos actualizar Familia. Revisá tu conexión y volvé a intentar.');
+    }
   }
 
-  restrict() {
-    this.stop(familyPath + '/spaces/');
+  restrict(watchMembership = true) {
     this.stop(familyPath);
     this.pending.clear();
     this.group = null;
     this.space = null;
     this.base = null;
+    this.owner = false;
     this.members = [];
     this.phase = 'denied';
+    this.needsReconnect = false;
+    this.message = '';
     rememberAccount(null);
-    if (this.account?.verified && this.memberPath) this.watchMembership();
+    if (watchMembership && this.account?.verified && this.memberPath) this.watchMembership();
     this.refresh();
   }
 
-  accountChanged(account) {
+  accountChanged(account, keepPending = false) {
+    if (this.closing && account) return;
+    this.session = {};
     this.stop();
     this.snapshots.clear();
-    this.pending.clear();
+    if (!keepPending) this.pending.clear();
     this.account = account;
     this.group = null;
     this.space = null;
@@ -116,6 +149,7 @@ export class Family {
     this.owner = false;
     this.members = [];
     this.message = '';
+    this.needsReconnect = false;
     this.memberPath = null;
     this.phase = account ? 'loading' : 'signed-out';
     if (!account?.verified || !/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(account.email ?? '')) {
@@ -126,21 +160,25 @@ export class Family {
     }
     this.memberPath = familyPath + '/members/' + account.email.toLowerCase();
     this.watchMembership();
+    this.refresh();
+  }
+
+  checkOwner(session, address) {
     this.driver.get(ownerPath).then((doc) => {
-      if (account !== this.account) return;
-      this.owner = doc?.owner === account.email.toLowerCase();
-      if (this.owner) {
+      if (session === this.session && doc?.owner === address && !this.owner) {
+        this.owner = true;
+        rememberAccount(this.account.uid);
         this.join();
         this.watch(familyPath + '/members', true, ({ data }) => { this.members = data; });
+        this.refresh();
       }
-      this.refresh();
     }).catch(() => {});
-    this.refresh();
   }
 
   watchMembership() {
     this.watch(this.memberPath, false, (snapshot) => {
       if (!snapshot.cached) {
+        if (!this.owner) this.checkOwner(this.session, this.account.email.toLowerCase());
         if (snapshot.data) {
           rememberAccount(this.account.uid);
           this.join();
@@ -151,8 +189,8 @@ export class Family {
         this.join();
       }
     }, (error) => {
-      this.phase = denied(error) ? 'denied' : 'error';
-      this.refresh();
+      if (denied(error)) this.restrict(false);
+      else this.listenerError(error);
     });
   }
 
@@ -175,8 +213,7 @@ export class Family {
   watchLists() {
     if (!this.space) return;
     const listPath = this.space + '/lists';
-    const lists = this.snapshots.get(listPath)?.data ?? [];
-    const completed = this.showHistory ? lists.filter(({ status }) => status === 'completed').map(({ id }) => id) : [];
+    const completed = this.showHistory ? this.completedLists.slice(0, this.historyLimit).map(({ id }) => id) : [];
     const wanted = new Set([this.group.active, ...completed]);
     for (const path of this.watches.keys()) {
       if (path.startsWith(listPath + '/') && !wanted.has(path.split('/').slice(-2)[0])) this.stop(path);
@@ -187,8 +224,21 @@ export class Family {
   showPurchases(visible) {
     if (this.showHistory === visible) return;
     this.showHistory = visible;
+    this.historyLimit = receiptsPerPage;
     this.watchLists();
     this.refresh();
+  }
+
+  showMorePurchases() {
+    this.historyLimit += receiptsPerPage;
+    this.watchLists();
+    this.refresh();
+  }
+
+  get completedLists() {
+    return (this.snapshots.get(this.space + '/lists')?.data ?? [])
+      .filter(({ status, completedAt }) => status === 'completed' && completedAt)
+      .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
   }
 
   records(path) {
@@ -221,23 +271,26 @@ export class Family {
 
   view(order) {
     const list = this.currentList;
-    if (this.phase !== 'ready' || !list) return null;
+    if (this.phase !== 'ready' || this.needsReconnect || !list) return null;
     const activeItems = this.snapshots.get(this.currentPath + '/items');
     if (['catalog', 'categories', 'templates'].some((kind) => !this.snapshots.has(this.space + '/' + kind))
         || !activeItems || (list.status === 'completed' && activeItems.pending)) return null;
+    const categories = this.records(this.space + '/categories');
+    if (!categories.length) return null;
     const catalog = this.records(this.space + '/catalog');
-    const history = this.snapshots.get(this.space + '/lists').data
-      .flatMap(({ id, status, completedAt }) => {
+    const history = this.completedLists
+      .flatMap(({ id, completedAt }) => {
         const items = this.snapshots.get(this.space + '/lists/' + id + '/items');
-        if (status !== 'completed' || !completedAt || !items || items.pending) return [];
-        return [{ date: completedAt, products: [...items.data].sort(byPosition).map(itemView) }];
-      })
-      .sort((a, b) => b.date.localeCompare(a.date));
+        if (!items || items.pending || (items.cached && !items.data.length)) return [];
+        return [{ id, date: completedAt, products: visibleItems(items.data) }];
+      });
     const result = {
-      categories: this.records(this.space + '/categories'),
+      categories,
       catalog,
-      templates: this.records(this.space + '/templates'),
-      products: (list.status === 'completed' ? [...activeItems.data].sort(byPosition) : this.records(this.currentPath + '/items')).map(itemView),
+      templates: this.records(this.space + '/templates')
+        .filter(({ removed }) => !removed)
+        .map((template) => ({ ...template, items: templateItems(template.items) })),
+      products: visibleItems(list.status === 'completed' ? activeItems.data : this.records(this.currentPath + '/items')),
       completedAt: list.status === 'completed' ? list.completedAt ?? new Date().toISOString() : null,
       history,
       order: { ...order },
@@ -249,10 +302,17 @@ export class Family {
   save(next) {
     const before = this.base;
     if (!before || !this.currentList || this.busy) return;
-    const shared = ['categories', 'catalog', 'templates'].flatMap((key) =>
-      recordChanges(this.space + '/' + key, before[key], next[key], key === 'categories'));
+    const categories = recordChanges(this.space + '/categories', before.categories, next.categories, true);
+    const templatePath = this.space + '/templates';
+    const visibleTemplates = new Set(before.templates.map(({ id }) => id));
+    const retired = this.records(templatePath).filter(({ id, removed }) => removed && !visibleTemplates.has(id));
+    const shared = [
+      ...recordChanges(this.space + '/catalog', before.catalog, next.catalog),
+      ...templateChanges(templatePath, [...before.templates, ...retired], next.templates),
+    ];
     const items = this.currentList.status === 'open' ? shoppingChanges(this.currentPath, before.products, next.products) : [];
     this.base = copy(next);
+    if (categories.length) this.queue(categories);
     if (shared.length) {
       for (let index = 0; index < shared.length; index += 100) this.queue(shared.slice(index, index + 100));
     }
@@ -270,7 +330,7 @@ export class Family {
       if (account !== this.account || this.phase === 'denied') return;
       if (possibleDuplicate && denied(error)) {
         const existing = await this.driver.get(possibleDuplicate).catch(() => null);
-        if (existing) return;
+        if (existing && !existing.removed) return;
       }
       this.report('No se guardó un cambio en Familia. Revisá los datos actualizados.');
     }).finally(() => {
@@ -283,11 +343,16 @@ export class Family {
     if (this.closing) return;
     this.message = '';
     try { await this.driver.signIn(); }
-    catch { this.report('No pudimos entrar con Google. Volvé a intentar.'); }
+    catch (error) {
+      this.report(error.message === 'no-credentials'
+        ? 'No encontramos una cuenta de Google en este celular. Agregá una y volvé a intentar.'
+        : 'No pudimos entrar con Google. Volvé a intentar.');
+    }
   }
 
   async signOut() {
     this.closing = true;
+    this.session = null;
     this.stop();
     this.snapshots.clear();
     this.pending.clear();
@@ -298,10 +363,20 @@ export class Family {
     this.members = [];
     this.owner = false;
     this.phase = 'signed-out';
+    this.needsReconnect = false;
+    this.message = '';
     rememberAccount(null);
     this.refresh();
     try { await this.driver.signOut(); }
-    catch { this.report('Cerraste sesión. Cerrá las pestañas de Mi Compra y volvé a abrirla para limpiar la caché.'); }
+    catch (error) {
+      if (error.message === 'cache') this.report('Cerraste sesión. No pudimos borrar la copia sin conexión de Familia.');
+      else {
+        this.initialized = false;
+        this.phase = 'error';
+        this.needsReconnect = true;
+        this.report('No pudimos confirmar el cierre de sesión. Volvé a intentar la conexión.');
+      }
+    }
     finally {
       this.closing = false;
       this.refresh();

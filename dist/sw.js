@@ -1,10 +1,11 @@
-const cachePrefix = 'mi-compra-shell-';
-const cacheName = cachePrefix + '7';
+const cachePrefix = 'mi-compra-pwa:' + encodeURIComponent(self.registration.scope) + ':';
+const cacheName = cachePrefix + '1.5.1';
 
 const appFiles = [
   './index.html',
   './app.js',
   './shopping.js',
+  './saved-data.js',
   './family.js',
   './family-core.js',
   './family-driver.js',
@@ -23,7 +24,8 @@ const indexURL = new URL('./index.html', self.registration.scope).href;
 const directoryURL = self.registration.scope;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(appFiles)));
+  event.waitUntil(caches.open(cacheName).then((cache) =>
+    cache.addAll([...appURLs].map((url) => new Request(url, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (event) => {
@@ -45,11 +47,7 @@ self.addEventListener('fetch', (event) => {
   if (!appURLs.has(url.href) && url.href !== directoryURL) return;
 
   event.respondWith((async () => {
-    try {
-      return await fetch(request);
-    } catch {
-      const cache = await caches.open(cacheName);
-      return (await cache.match(url.href === directoryURL ? indexURL : url.href)) ?? Response.error();
-    }
+    const cache = await caches.open(cacheName);
+    return (await cache.match(url.href === directoryURL ? indexURL : url.href)) ?? fetch(request);
   })());
 });

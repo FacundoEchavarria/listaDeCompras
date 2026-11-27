@@ -1,5 +1,6 @@
 import { Family } from './family.js';
 import { itemStatus, nextPurchaseProducts, purchaseCounts, setItemStatus, statusLabel } from './shopping.js';
+import { recoverSavedData, sortOptions } from './saved-data.js';
 
 const icons = {
   basket: '<path d="m5 11 4-7m10 7-4-7M3 11h18l-2 8a1 1 0 0 1-1 .8H6a1 1 0 0 1-1-.8zM10 14v3m4-3v3"/>',
@@ -66,6 +67,7 @@ const starterProducts = [
 
 const $ = (id) => document.getElementById(id);
 const storageKey = 'mi-compra.v1';
+let damagedPersonalData = null;
 const dateFormatter = new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeStyle: 'short' });
 const nameOrder = new Intl.Collator('es-AR', { sensitivity: 'base', numeric: true });
 
@@ -79,7 +81,7 @@ function icon(name) {
   node.setAttribute('stroke-linecap', 'round');
   node.setAttribute('stroke-linejoin', 'round');
   node.setAttribute('aria-hidden', 'true');
-  node.innerHTML = icons[name];
+  node.innerHTML = Object.prototype.hasOwnProperty.call(icons, name) ? icons[name] : icons.tag;
   return node;
 }
 
@@ -128,19 +130,28 @@ function initialState() {
 }
 
 function readState() {
+  let raw = null;
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(saved?.products) && Array.isArray(saved.history)) {
-      saved.categories ??= defaultCategories.map((category) => ({ ...category }));
-      if (!Array.isArray(saved.catalog)) migrateCatalog(saved);
-      saved.templates ??= [];
-      saved.order ??= { list: 'original', catalog: 'original' };
-      return saved;
+    raw = localStorage.getItem(storageKey);
+    const saved = recoverSavedData(JSON.parse(raw), defaultCategories);
+    damagedPersonalData = raw !== null && (!saved || saved.damaged) ? raw : null;
+    showStorageStatus(damagedPersonalData === null ? '' : 'Hay datos guardados que no se pudieron leer. Al guardar cambios se conservará una copia del original.');
+    if (saved) {
+      if (!saved.state.catalog) migrateCatalog(saved.state);
+      return saved.state;
     }
   } catch {
-    $('storage-error').hidden = false;
+    damagedPersonalData = raw;
+    showStorageStatus(raw === null
+      ? 'No pudimos leer el almacenamiento. Los cambios se conservarán mientras esta app siga abierta.'
+      : 'No pudimos leer la lista guardada. Al guardar cambios se conservará una copia del original.');
   }
   return initialState();
+}
+
+function showStorageStatus(message) {
+  $('storage-error').textContent = message;
+  $('storage-error').hidden = !message;
 }
 
 function writeState() {
@@ -149,10 +160,14 @@ function writeState() {
     return;
   }
   try {
+    if (damagedPersonalData !== null) {
+      localStorage.setItem(storageKey + '.recovery', damagedPersonalData);
+      damagedPersonalData = null;
+    }
     localStorage.setItem(storageKey, JSON.stringify(state));
-    $('storage-error').hidden = true;
+    showStorageStatus('');
   } catch {
-    $('storage-error').hidden = false;
+    showStorageStatus('No pudimos guardar los cambios. Se conservarán mientras esta app siga abierta.');
   }
 }
 
@@ -169,7 +184,7 @@ function rememberPreference(key, value) {
 let personal = readState();
 let state = personal;
 let workspace = getPreference('mi-compra.workspace', 'personal') === 'family' ? 'family' : 'personal';
-let familyOrder = getPreference('mi-compra.family-order', { list: 'original', catalog: 'original' });
+let familyOrder = sortOptions(getPreference('mi-compra.family-order', null));
 let familyVisible = false;
 let confirmedListVersion = null;
 let familyImportSource = null;
@@ -182,8 +197,11 @@ let pickerListId = null;
 let editingListProductId = null;
 let listProductDraft = null;
 let editingCatalogProductId = null;
+let catalogProductDraft = null;
 let editingCategoryId = null;
+let categoryDraft = null;
 let editingTemplateId = null;
+let templateOriginal = null;
 let templateDraft = new Map();
 let templateToUse = null;
 let categoryOrderDraft = [];
@@ -311,7 +329,8 @@ function updateCounts({ checked, pending, unavailable } = purchaseCounts(state.p
 }
 
 function categoryOf(product) {
-  return state.categories.some(({ id }) => id === product.category) ? product.category : 'otros';
+  if (state.categories.some(({ id }) => id === product.category)) return product.category;
+  return state.categories.find(({ id }) => id === 'otros')?.id ?? state.categories[0]?.id;
 }
 
 function categoryIcon(category) {
@@ -675,6 +694,7 @@ function renderTemplateProducts() {
 
 function openTemplate(template) {
   editingTemplateId = template?.id ?? null;
+  templateOriginal = template;
   templateDraft = new Map(template?.items.map(({ catalogId, quantity }) => [catalogId, quantity]));
   $('template-dialog-title').textContent = template ? 'Editar lista habitual' : 'Nueva lista habitual';
   $('template-name').value = template?.name ?? '';
@@ -693,9 +713,18 @@ function requestTemplate(template) {
     return;
   }
   templateToUse = template.id;
-  confirmedListVersion = workspace === 'family' ? family.version : null;
+  confirmedListVersion = listVersion();
   $('use-template-note').textContent = `Vas a empezar con «${template.name}». Los productos de la lista actual se reemplazarán.`;
   $('use-template-dialog').showModal();
+}
+
+function listVersion() {
+  return workspace === 'family' ? family.version : JSON.stringify([state.completedAt, state.products]);
+}
+
+function templateChanged(template) {
+  return Boolean(editingTemplateId && (!template || template.name !== templateOriginal.name
+    || JSON.stringify(template.items) !== JSON.stringify(templateOriginal.items)));
 }
 
 function applyTemplate(template, version) {
@@ -725,15 +754,21 @@ function applyTemplate(template, version) {
 
 function renderHistory() {
   const container = $('history-entries');
-  if (!state.history.length) {
+  const total = workspace === 'family' ? family.completedLists.length : state.history.length;
+  const loading = workspace === 'family' && state.history.length < Math.min(total, family.historyLimit);
+  const hasMore = workspace === 'family' && total > family.historyLimit;
+  if (!state.history.length && !loading) {
     const empty = element('div', 'empty');
     setEmpty(empty, 'Todavía no hay compras', 'Las compras que finalices se guardan acá.');
     container.replaceChildren(empty);
     return;
   }
 
+  const expanded = new Set([...container.querySelectorAll('details[open]')].map(({ dataset }) => dataset.purchase));
   const entries = state.history.map((purchase) => {
     const entry = element('details', 'history-entry');
+    entry.dataset.purchase = purchase.id ?? purchase.date;
+    entry.open = expanded.has(entry.dataset.purchase);
     const summary = element('summary');
     const info = element('div');
     const timestamp = element('time', '', dateFormatter.format(new Date(purchase.date)));
@@ -754,6 +789,17 @@ function renderHistory() {
     entry.append(summary, receipt);
     return entry;
   });
+  if (loading) {
+    const status = element('p', '', family.cached ? 'Hay compras pendientes de cargar hasta que vuelva la conexión.' : 'Cargando compras familiares…');
+    status.setAttribute('role', 'status');
+    entries.push(status);
+  }
+  if (hasMore) {
+    const more = element('button', 'button button-secondary', 'Cargar más compras');
+    more.type = 'button';
+    more.addEventListener('click', () => family.showMorePurchases());
+    entries.push(more);
+  }
   container.replaceChildren(...entries);
 }
 
@@ -806,9 +852,11 @@ function updateFamilyView() {
   $('family-bar').hidden = !familyVisible;
   $('family-access').hidden = familyVisible;
   $('family-settings').disabled = family.busy;
-  $('family-sign-in').hidden = family.phase !== 'signed-out';
+  $('family-retry').hidden = !family.needsReconnect;
+  $('family-retry').disabled = family.busy || Boolean(family.closing);
+  $('family-sign-in').hidden = family.phase !== 'signed-out' || family.needsReconnect;
   $('family-sign-in').disabled = Boolean(family.closing);
-  $('family-start-import').hidden = !(family.phase === 'waiting' && family.owner);
+  $('family-start-import').hidden = family.phase !== 'waiting' || !family.owner || family.needsReconnect;
   $('family-start-import').disabled = family.busy;
   $('family-access-sign-out').hidden = !family.account;
   $('family-access-sign-out').disabled = family.busy;
@@ -901,6 +949,7 @@ function openCatalogProduct(product, prefill = '') {
   select.replaceChildren(...state.categories.map(({ id, label }) => new Option(label, id)));
   select.value = product ? categoryOf(product) : state.categories[0].id;
   $('product-quantity').value = product?.quantity ?? '';
+  catalogProductDraft = product && { name: product.name, category: select.value, quantity: product.quantity };
   $('product-dialog').showModal();
 }
 
@@ -928,6 +977,7 @@ function openCategory(category) {
   $('save-category').textContent = category ? 'Guardar cambios' : 'Crear categoría';
   $('category-name').value = category?.label ?? '';
   $('category-form').elements.color.value = category?.color ?? 'green';
+  categoryDraft = category && { label: category.label, color: category.color };
   setCategoryError();
   $('category-dialog').showModal();
 }
@@ -966,7 +1016,7 @@ function appendProducts(catalogProducts) {
   let count = 0;
   for (const product of catalogProducts) {
     if (included.has(product.id)) continue;
-    state.products.push({ ...product, id: newId(), catalogId: product.id, checked: false });
+    state.products.push({ ...catalogProduct(product), id: newId(), catalogId: product.id, checked: false });
     included.add(product.id);
     count++;
   }
@@ -1040,6 +1090,7 @@ $('category-name').addEventListener('input', () => setCategoryError());
 
 $('workspace-personal').addEventListener('click', () => selectWorkspace('personal'));
 $('workspace-family').addEventListener('click', () => selectWorkspace('family'));
+$('family-retry').addEventListener('click', () => family.reconnect());
 $('family-sign-in').addEventListener('click', () => family.signIn());
 $('family-settings').addEventListener('click', () => {
   $('family-settings-note').textContent = '';
@@ -1167,7 +1218,11 @@ $('template-form').addEventListener('submit', (event) => {
   const items = [...templateDraft].map(([catalogId, quantity]) => ({ catalogId, quantity: quantity.trim() }));
   if (!items.length) return;
   const existing = state.templates.find(({ id }) => id === editingTemplateId);
-  if (editingTemplateId && !existing) return $('template-dialog').close();
+  if (templateChanged(existing)) {
+    $('template-dialog').close();
+    showToast('La lista habitual cambió. Volvé a abrirla para editar.');
+    return;
+  }
   const template = existing ?? { id: newId() };
   Object.assign(template, { name, items });
   if (!existing) state.templates.push(template);
@@ -1180,7 +1235,11 @@ $('template-form').addEventListener('submit', (event) => {
 
 $('delete-template').addEventListener('click', () => {
   const index = state.templates.findIndex(({ id }) => id === editingTemplateId);
-  if (index < 0) return $('template-dialog').close();
+  if (templateChanged(state.templates[index]) || index < 0) {
+    $('template-dialog').close();
+    showToast('La lista habitual cambió. Volvé a abrirla para quitarla.');
+    return;
+  }
   const [removed] = state.templates.splice(index, 1);
   writeState();
   $('template-dialog').close();
@@ -1197,13 +1256,19 @@ $('delete-template').addEventListener('click', () => {
 $('use-template-form').addEventListener('submit', (event) => {
   event.preventDefault();
   $('use-template-dialog').close();
+  if (workspace === 'personal' && listVersion() !== confirmedListVersion) {
+    showToast('La lista cambió. Revisala y volvé a confirmar.');
+    return;
+  }
   const template = state.templates.find(({ id }) => id === templateToUse);
   if (template) applyTemplate(template, confirmedListVersion);
 });
 
 $('category-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const label = $('category-name').value.trim().replace(/\s+/g, ' ');
+  const category = state.categories.find(({ id }) => id === editingCategoryId);
+  const typedLabel = $('category-name').value.trim().replace(/\s+/g, ' ');
+  const label = category && typedLabel === categoryDraft?.label ? category.label : typedLabel;
   const duplicate = state.categories.some((category) => (
     category.id !== editingCategoryId && normalizeLabel(category.label) === normalizeLabel(label)
   ));
@@ -1214,8 +1279,10 @@ $('category-form').addEventListener('submit', (event) => {
   }
 
   const color = event.currentTarget.elements.color.value;
-  const category = state.categories.find(({ id }) => id === editingCategoryId);
-  if (category) Object.assign(category, { label, color });
+  if (category) {
+    category.label = label;
+    if (color !== categoryDraft?.color) category.color = color;
+  }
   else state.categories.push({ id: newId(), label, color, icon: 'tag' });
   writeState();
   $('category-dialog').close();
@@ -1257,10 +1324,12 @@ $('product-form').addEventListener('submit', (event) => {
   const existing = state.catalog.find(({ id }) => id === editingCatalogProductId);
   if (editingCatalogProductId && !existing) return $('product-dialog').close();
   const product = existing ?? { id: newId() };
-  Object.assign(product, fields);
+  for (const [field, value] of Object.entries(fields)) {
+    if (!existing || value !== catalogProductDraft?.[field]) product[field] = value;
+  }
   if (existing) {
     for (const listed of state.products) {
-      if (listed.catalogId === product.id) Object.assign(listed, { name, category: fields.category });
+      if (listed.catalogId === product.id) Object.assign(listed, { name: product.name, category: product.category });
     }
   } else {
     state.catalog.push(product);
@@ -1326,6 +1395,7 @@ $('delete-product').addEventListener('click', () => {
     if (state.completedAt || state.products.some(({ catalogId }) => catalogId === removed.catalogId)) return;
     const saved = state.catalog.find(({ id }) => id === removed.catalogId);
     if (saved) Object.assign(removed, { name: saved.name, category: saved.category });
+    if (workspace === 'family') removed.restoring = true;
     state.products.splice(index, 0, removed);
     writeState();
     renderList();
@@ -1365,7 +1435,7 @@ $('exit-super').addEventListener('click', () => {
 $('finish-shopping').addEventListener('click', () => {
   const { checked, unavailable, pending } = purchaseCounts(state.products);
   if ((!checked && !unavailable) || state.completedAt) return;
-  confirmedListVersion = workspace === 'family' ? family.version : null;
+  confirmedListVersion = listVersion();
   $('finish-summary').textContent = `Comprados ${checked} · Pendientes ${pending} · No había ${unavailable}`;
   $('finish-next').textContent = unavailable
     ? 'La compra quedará en el historial. Después podés reutilizar toda la lista o pasar solo los agotados.'
@@ -1378,6 +1448,10 @@ $('finish-form').addEventListener('submit', (event) => {
   $('finish-dialog').close();
   if (workspace === 'family') {
     changeFamilyPurchase('finish', confirmedListVersion);
+    return;
+  }
+  if (listVersion() !== confirmedListVersion) {
+    showToast('La lista cambió. Revisala y volvé a confirmar.');
     return;
   }
   const { checked, unavailable } = purchaseCounts(state.products);

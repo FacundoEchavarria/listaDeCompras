@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithRedirect, getRedirectResult, signOut } from 'firebase/auth';
 import {
-  initializeFirestore, persistentLocalCache, persistentSingleTabManager, doc, collection,
+  initializeFirestore, memoryLocalCache, persistentLocalCache, persistentSingleTabManager, doc, collection,
   onSnapshot, getDocFromServer, getDocsFromServer, writeBatch,
   runTransaction, serverTimestamp, increment, terminate, clearIndexedDbPersistence,
 } from 'firebase/firestore';
@@ -31,8 +31,10 @@ function result(snapshot, many) {
 export function createWebDriver(config) {
   const app = initializeApp(config);
   const auth = getAuth(app);
-  const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentSingleTabManager({ forceOwnership: false }) }) });
-  let retired = false;
+  const openDatabase = (localCache = persistentLocalCache({ tabManager: persistentSingleTabManager() })) =>
+    initializeFirestore(app, { localCache });
+  let db = openDatabase();
+  let stopAuth;
   const location = (path, many) => many ? collection(db, path) : doc(db, path);
 
   function write(writer, changes) {
@@ -45,20 +47,31 @@ export function createWebDriver(config) {
 
   return {
     async init(onAccount, onError) {
-      onAuthStateChanged(auth, (user) => onAccount(user && { uid: user.uid, email: user.email, verified: user.emailVerified }), onError);
+      stopAuth?.();
+      stopAuth = onAuthStateChanged(auth, (user) => onAccount(user && { uid: user.uid, email: user.email, verified: user.emailVerified }), onError);
       getRedirectResult(auth).catch(onError);
       return { webUrl: 'https://' + config.authDomain };
     },
     signIn() { return signInWithRedirect(auth, new GoogleAuthProvider()); },
     async signOut() {
-      retired = true;
       await signOut(auth);
-      await terminate(db);
-      await clearIndexedDbPersistence(db);
-      window.location.reload();
+      const previous = db;
+      let timeout;
+      try {
+        await terminate(previous);
+        await Promise.race([
+          clearIndexedDbPersistence(previous),
+          new Promise((_, reject) => { timeout = setTimeout(reject, 5000); }),
+        ]);
+        db = openDatabase();
+      } catch {
+        db = openDatabase(memoryLocalCache());
+        throw new Error('cache');
+      } finally {
+        clearTimeout(timeout);
+      }
     },
     watch(path, many, next, fail) {
-      if (retired) return () => {};
       return onSnapshot(location(path, many), { includeMetadataChanges: true }, (snapshot) => next(result(snapshot, many)), fail);
     },
     async get(path, many = false) {

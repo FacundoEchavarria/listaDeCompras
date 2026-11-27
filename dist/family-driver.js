@@ -25,7 +25,12 @@ function nativeDriver(channel) {
     const id = String(++sequence);
     return new Promise((resolve, reject) => {
       requests.set(id, { resolve, reject });
-      channel.postMessage(JSON.stringify({ id, method, ...fields }));
+      try {
+        channel.postMessage(JSON.stringify({ id, method, ...fields }));
+      } catch (error) {
+        requests.delete(id);
+        reject(error);
+      }
     });
   }
 
@@ -42,10 +47,16 @@ function nativeDriver(channel) {
     watch(path, many, next, fail) {
       const id = String(++sequence);
       listeners.set(id, { next, fail });
-      channel.postMessage(JSON.stringify({ id, method: 'watch', path, many }));
+      try {
+        channel.postMessage(JSON.stringify({ id, method: 'watch', path, many }));
+      } catch (error) {
+        listeners.delete(id);
+        throw error;
+      }
       return () => {
         listeners.delete(id);
-        channel.postMessage(JSON.stringify({ id, method: 'unwatch' }));
+        try { channel.postMessage(JSON.stringify({ id, method: 'unwatch' })); }
+        catch { /* The local callback has been removed. */ }
       };
     },
   };
