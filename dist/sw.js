@@ -1,5 +1,5 @@
 const cachePrefix = 'mi-compra-pwa:' + encodeURIComponent(self.registration.scope) + ':';
-const cacheName = cachePrefix + '1.5.1';
+const cacheName = cachePrefix + '1.6.0';
 
 const appFiles = [
   './index.html',
@@ -12,9 +12,8 @@ const appFiles = [
   './family-config.json',
   './styles.css',
   './manifest.webmanifest',
-  './assets/bricolage.woff2',
-  './assets/dm-sans.woff2',
-  './assets/groceries.webp',
+  './assets/atkinson-next.woff2',
+  './assets/barlow-condensed.woff2',
   './assets/icon-192.png',
   './assets/icon-512.png',
 ];

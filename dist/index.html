@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'">
-  <meta name="theme-color" content="#f5f6ef">
+  <meta name="theme-color" content="#142641">
   <meta name="description" content="Organizá tu lista del súper por categoría y volvé a usarla en la próxima compra.">
   <meta name="apple-mobile-web-app-title" content="Mi Compra">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -56,48 +56,45 @@
       </div>
     </section>
     <section id="list-view" aria-labelledby="list-title">
-      <header class="hero">
-        <div class="hero-top">
-          <div class="hero-content">
-            <h1 id="list-title">Mi lista de compras</h1>
-            <p id="hero-caption" hidden>Tu lista quedó guardada para la próxima compra.</p>
+      <div class="list-sidebar">
+        <header class="list-header">
+          <h1 id="list-title">Mi lista de compras</h1>
+          <p id="purchase-note" hidden>Tu lista quedó guardada para la próxima compra.</p>
+          <div class="purchase-progress">
+            <div class="progress-caption">
+              <span id="progress-label">Comprados</span>
+              <strong id="progress-value"></strong>
+            </div>
+            <progress id="progress" aria-labelledby="progress-label" max="1" value="0"></progress>
           </div>
-          <div class="hero-art" aria-hidden="true"></div>
-        </div>
-        <div class="hero-progress">
-          <div class="progress-caption">
-            <span class="progress-icon" data-icon="check"></span>
-            <span id="progress-label">Comprados</span>
-            <strong id="progress-value"></strong>
-          </div>
-          <progress id="progress" aria-labelledby="progress-label" max="1" value="0"></progress>
-        </div>
-      </header>
+        </header>
 
-      <div id="list-tools" class="list-tools">
-        <div class="section-title">
-          <h2>Productos</h2>
-          <span id="item-count" class="item-count"></span>
-        </div>
-        <button type="button" id="add-product" class="button button-add" aria-label="Agregar producto"><span data-icon="plus"></span> <span>Agregar<span class="add-product-label"> producto</span></span></button>
-        <div class="filters" role="group" aria-label="Filtrar productos">
-          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
-          <button type="button" data-filter="pending" aria-pressed="false">Pendientes</button>
-          <button type="button" data-filter="checked" aria-pressed="false">Comprados</button>
-        </div>
-        <div class="list-actions">
-          <button type="button" id="enter-super" class="button button-secondary"><span data-icon="basket"></span> Modo súper</button>
-          <label class="sort-field">
-            <span>Orden</span>
-            <select id="list-order" aria-label="Orden de la lista">
-              <option value="original">Por carga</option>
-              <option value="asc">Nombre A–Z</option>
-              <option value="desc">Nombre Z–A</option>
-            </select>
-            <span class="sort-chevron" data-icon="chevronDown"></span>
-          </label>
-          <button type="button" id="export-list" class="button button-secondary"><span data-icon="download"></span> Exportar</button>
-          <a href="#habituales" class="button button-secondary"><span data-icon="bookmark"></span> Listas habituales</a>
+        <div id="list-tools" class="list-tools">
+          <div class="shopping-actions">
+            <button type="button" id="add-product" class="button button-add" aria-label="Agregar producto">
+              <span data-icon="plus"></span>
+              <span class="add-label">Agregar producto</span>
+              <span class="add-label-short">Agregar</span>
+            </button>
+            <button type="button" id="enter-super" class="button button-secondary"><span data-icon="basket"></span> Modo súper</button>
+          </div>
+          <div class="list-actions">
+            <label class="sort-field">
+              <span class="sort-mark" data-icon="sort"></span>
+              <select id="list-order" aria-label="Orden de la lista">
+                <option value="original">Por carga</option>
+                <option value="asc">Nombre A–Z</option>
+                <option value="desc">Nombre Z–A</option>
+              </select>
+              <span class="sort-chevron" data-icon="chevronDown"></span>
+            </label>
+            <button type="button" id="export-list" class="button button-secondary"><span data-icon="download"></span> Exportar</button>
+            <a href="#habituales" class="button button-secondary" aria-label="Listas habituales">
+              <span data-icon="bookmark"></span>
+              <span class="usual-label">Listas habituales</span>
+              <span class="usual-label-short">Habituales</span>
+            </a>
+          </div>
         </div>
       </div>
 
@@ -112,8 +109,15 @@
         </div>
       </header>
 
-      <div id="products" class="product-grid"></div>
-      <div id="list-empty" class="empty" hidden></div>
+      <div class="list-content">
+        <div class="filters" role="group" aria-label="Filtrar productos">
+          <button type="button" data-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" data-filter="pending" aria-pressed="false">Pendientes</button>
+          <button type="button" data-filter="checked" aria-pressed="false">Comprados</button>
+        </div>
+        <div id="products" class="product-grid"></div>
+        <div id="list-empty" class="empty" hidden></div>
+      </div>
 
       <footer id="shopping-dock" class="shopping-dock">
         <div class="dock-inner shell">

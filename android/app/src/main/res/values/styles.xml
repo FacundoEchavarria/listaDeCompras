@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Mi Compra</string>
-    <color name="canvas">#F5F6EF</color>
+    <color name="canvas">#FFFFFF</color>
     <style name="Theme.MiCompra.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:statusBarColor">@color/canvas</item>
-        <item name="android:navigationBarColor">#173629</item>
+        <item name="android:navigationBarColor">#142641</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:colorAccent">#467B4C</item>
+        <item name="android:colorAccent">#23477E</item>
     </style>
     <style name="Theme.MiCompra" parent="Theme.MiCompra.Base" />
 </resources>

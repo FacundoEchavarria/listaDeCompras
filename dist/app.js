@@ -243,7 +243,7 @@ function updateItemStatus(id, status, control) {
   if (hadFocus) {
     const row = $('products').querySelector(`[data-product-id="${CSS.escape(id)}"]`);
     const selector = control.matches('input') ? '.product-checkbox' : '.super-unavailable';
-    const fallback = superMode ? $('super-show-all') : $('list-tools').querySelector('[aria-pressed="true"]');
+    const fallback = superMode ? $('super-show-all') : document.querySelector('.filters [aria-pressed="true"]');
     (row?.querySelector(selector) ?? $('products').querySelector('.product-checkbox') ?? fallback).focus({ preventScroll: true });
   }
 }
@@ -306,12 +306,10 @@ function updateCounts({ checked, pending, unavailable } = purchaseCounts(state.p
   const completed = Boolean(state.completedAt);
 
   $('list-title').textContent = completed ? 'Compra finalizada' : 'Mi lista de compras';
-  $('hero-caption').hidden = !completed;
+  $('purchase-note').hidden = !completed;
   $('progress-value').textContent = `${checked} de ${total}`;
   $('progress').max = Math.max(total, 1);
   $('progress').value = checked;
-  $('item-count').textContent = total;
-  $('item-count').setAttribute('aria-label', `${total} productos en la lista`);
 
   $('dock-title').textContent = completed ? 'Lista guardada' : `${pending} pendiente${pending === 1 ? '' : 's'}`;
   $('dock-detail').textContent = completed ? 'Para la próxima compra'
