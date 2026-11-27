@@ -207,6 +207,41 @@ progress::-moz-progress-bar { background: var(--forest); border-radius: 99px; }
   margin-block: 24px 16px;
 }
 
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  grid-column: 1 / -1;
+}
+.list-actions .button { min-height: 42px; font-size: .875rem; }
+.subpage-actions { margin-bottom: 12px; }
+.sort-field {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-height: 42px;
+  padding-left: 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.sort-field select {
+  appearance: none;
+  min-height: 40px;
+  padding: 4px 28px 4px 7px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.sort-chevron { position: absolute; right: 8px; pointer-events: none; }
+.sort-chevron .icon { width: 15px; height: 15px; }
+
 .section-title { gap: 10px; }
 .section-title h2 { font-weight: 800; font-size: 2rem; line-height: 1.08; letter-spacing: -.055em; }
 .item-count {
@@ -439,6 +474,35 @@ progress::-moz-progress-bar { background: var(--forest); border-radius: 99px; }
 .category-details h2 { font-size: 1.12rem; font-weight: 800; letter-spacing: -.026em; line-height: 1.12; }
 .category-details p { margin-top: 3px; color: var(--muted); font-size: .875rem; }
 
+.order-rows {
+  display: grid;
+  gap: 4px;
+  max-height: 54vh;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.order-row { display: flex; align-items: center; gap: 6px; min-height: 49px; }
+.order-row + .order-row { border-top: 1px solid var(--line); }
+.order-row strong { flex: 1; min-width: 0; padding-left: 3px; overflow-wrap: anywhere; }
+.order-row .icon-button:disabled { opacity: .35; }
+
+.template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.template-grid .empty { grid-column: 1 / -1; }
+.template-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.template-card h2 { font-size: 1.25rem; line-height: 1.16; overflow-wrap: anywhere; }
+.template-card p { margin-top: 3px; color: var(--muted); font-size: .875rem; }
+.template-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.template-actions .button { min-height: 42px; font-size: .875rem; }
+
 .history-entries { display: grid; gap: 12px; }
 .history-entry summary { display: flex; align-items: center; gap: 12px; min-height: 70px; padding: 12px 16px; cursor: pointer; list-style: none; }
 .history-entry summary::-webkit-details-marker { display: none; }
@@ -490,6 +554,19 @@ dialog::backdrop { background: #172d247d; }
 .picker-included { flex: none; margin-left: auto; color: var(--muted); font-size: .875rem; }
 .picker-products .picker-empty { box-shadow: none; }
 .picker-actions { margin-top: 14px; }
+.template-tools { margin-top: 12px; }
+#template-products { max-height: min(41vh, 370px); max-height: min(41dvh, 370px); }
+.template-product .product-name { min-width: 0; overflow-wrap: anywhere; }
+.template-quantity {
+  width: clamp(65px, 26%, 110px);
+  min-height: 38px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .875rem;
+}
 
 .field { position: relative; margin-top: 14px; }
 .field label, .field legend { display: block; margin-bottom: 5px; font-size: .9375rem; font-weight: 700; }
@@ -606,7 +683,7 @@ body:has(#list-view:not([hidden])) .toast { bottom: calc(var(--nav-height) + var
   .section-title h2 { font-size: 1.7rem; }
   .filters { width: 100%; flex-wrap: nowrap; }
   .filters button { flex: 1; min-height: 37px; padding-inline: 5px; }
-  .product-grid, .category-directory { grid-template-columns: 1fr; gap: 11px; }
+  .product-grid, .category-directory, .template-grid { grid-template-columns: 1fr; gap: 11px; }
 
   .shopping-dock {
     bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
@@ -627,7 +704,7 @@ body:has(#list-view:not([hidden])) .toast { bottom: calc(var(--nav-height) + var
   .dock-inner .button { min-width: 0; max-width: 100%; }
   .dock-inner:has(#repeat-shopping:not([hidden])) .dock-status { display: none; }
   #repeat-shopping { width: 100%; }
-  #add-category, #new-product { width: 100%; }
+  #add-category, #new-product, #new-template { width: 100%; }
   .color-choices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 

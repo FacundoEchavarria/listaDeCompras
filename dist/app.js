@@ -2,6 +2,10 @@ const icons = {
   basket: '<path d="m5 11 4-7m10 7-4-7M3 11h18l-2 8a1 1 0 0 1-1 .8H6a1 1 0 0 1-1-.8zM10 14v3m4-3v3"/>',
   list: '<rect x="6" y="4" width="13" height="17" rx="2"/><path d="M10 4V3h5v1m-5 5h5m-5 4h5m-5 4h3"/>',
   history: '<path d="M3 12a9 9 0 1 1 2.7 6.4M3 6v6h6m3-4v4l3 2"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/>',
+  bookmark: '<path d="M6 4h12v16l-6-4-6 4z"/>',
+  sort: '<path d="M8 19V5m-4 4 4-4 4 4m4-4v14m-4-4 4 4 4-4"/>',
+  chevronUp: '<path d="m6 15 6-6 6 6"/>',
   tag: '<path d="M4 4h8l8 8a2 2 0 0 1 0 2.8L14.8 20a2 2 0 0 1-2.8 0l-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
@@ -60,6 +64,7 @@ const starterProducts = [
 const $ = (id) => document.getElementById(id);
 const storageKey = 'mi-compra.v1';
 const dateFormatter = new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeStyle: 'short' });
+const nameOrder = new Intl.Collator('es-AR', { sensitivity: 'base', numeric: true });
 
 function icon(name) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -112,6 +117,8 @@ function initialState() {
     })),
     completedAt: null,
     history: [],
+    templates: [],
+    order: { list: 'original', catalog: 'original' },
   };
   migrateCatalog(state);
   return state;
@@ -123,6 +130,8 @@ function readState() {
     if (Array.isArray(saved?.products) && Array.isArray(saved.history)) {
       saved.categories ??= defaultCategories.map((category) => ({ ...category }));
       if (!Array.isArray(saved.catalog)) migrateCatalog(saved);
+      saved.templates ??= [];
+      saved.order ??= { list: 'original', catalog: 'original' };
       return saved;
     }
   } catch {
@@ -145,6 +154,10 @@ let filter = 'all';
 let editingListProductId = null;
 let editingCatalogProductId = null;
 let editingCategoryId = null;
+let editingTemplateId = null;
+let templateDraft = new Map();
+let templateToUse = null;
+let categoryOrderDraft = [];
 const selection = new Set();
 let toastTimeout;
 let undoChange;
@@ -249,6 +262,8 @@ function updateCounts() {
   $('finish-shopping').hidden = completed;
   $('repeat-shopping').hidden = !completed;
   $('add-product').hidden = completed;
+  $('list-order').value = state.order.list;
+  $('export-list').disabled = !total;
 }
 
 function categoryOf(product) {
@@ -265,7 +280,7 @@ function setEmpty(container, title, copy) {
   container.replaceChildren(element('strong', '', title), element('p', '', copy));
 }
 
-function renderGrouped(container, products, createRow, heading = 'h3') {
+function productGroups(products, order = 'original') {
   const grouped = new Map();
   for (const product of products) {
     const id = categoryOf(product);
@@ -273,10 +288,16 @@ function renderGrouped(container, products, createRow, heading = 'h3') {
     grouped.get(id).push(product);
   }
 
-  const cards = [];
-  for (const category of state.categories) {
-    const products = grouped.get(category.id);
-    if (!products?.length) continue;
+  const direction = order === 'desc' ? -1 : 1;
+  return state.categories.filter(({ id }) => grouped.has(id)).map((category) => {
+    const members = grouped.get(category.id);
+    if (order !== 'original') members.sort((a, b) => direction * nameOrder.compare(a.name, b.name));
+    return { category, members };
+  });
+}
+
+function renderGrouped(container, products, createRow, { heading = 'h3', order = 'original' } = {}) {
+  const cards = productGroups(products, order).map(({ category, members }) => {
     const card = element('section', 'category');
     card.dataset.category = category.id;
     card.dataset.color = category.color;
@@ -284,12 +305,12 @@ function renderGrouped(container, products, createRow, heading = 'h3') {
     const title = element(heading, '', category.label);
     title.id = `${container.id}-category-${category.id}`;
     card.setAttribute('aria-labelledby', title.id);
-    header.append(categoryIcon(category), title, element('span', 'category-count', products.length));
+    header.append(categoryIcon(category), title, element('span', 'category-count', members.length));
     const list = element('ul', 'category-list');
-    list.append(...products.map(createRow));
+    list.append(...members.map(createRow));
     card.append(header, list);
-    cards.push(card);
-  }
+    return card;
+  });
 
   container.replaceChildren(...cards);
 }
@@ -299,7 +320,7 @@ function renderList() {
   const visible = state.products.filter((product) => (
     filter === 'all' || (filter === 'pending' && !product.checked) || (filter === 'checked' && product.checked)
   ));
-  renderGrouped($('products'), visible, productRow);
+  renderGrouped($('products'), visible, productRow, { order: state.order.list });
   updateCategoryCounts();
   for (const button of document.querySelectorAll('[data-filter]')) {
     button.setAttribute('aria-pressed', String(button.dataset.filter === filter));
@@ -318,6 +339,8 @@ function renderList() {
 }
 
 function renderCatalog() {
+  $('catalog-order').value = state.order.catalog;
+  $('export-catalog').disabled = !state.catalog.length;
   renderGrouped($('catalog-products'), state.catalog, (product) => {
     const row = element('li', 'product-row catalog-row');
     const edit = element('button', 'icon-button');
@@ -328,7 +351,7 @@ function renderCatalog() {
     edit.addEventListener('click', () => openCatalogProduct(product));
     row.append(productDetails(product), edit);
     return row;
-  }, 'h2');
+  }, { heading: 'h2', order: state.order.catalog });
   const empty = $('catalog-empty');
   empty.hidden = Boolean(state.catalog.length);
   if (!empty.hidden) setEmpty(empty, 'Todavía no hay productos guardados', 'Tocá Nuevo producto para empezar.');
@@ -364,7 +387,7 @@ function renderPicker() {
     if (present) label.append(element('span', 'picker-included', 'En la lista'));
     row.append(label);
     return row;
-  });
+  }, { order: state.order.catalog });
   if (!visible.length) {
     const empty = element('div', 'empty picker-empty');
     if (state.catalog.length) setEmpty(empty, 'No encontramos productos', 'Probá con otro nombre.');
@@ -375,6 +398,7 @@ function renderPicker() {
 }
 
 function renderCategories() {
+  $('reorder-categories').disabled = state.categories.length < 2;
   const counts = new Map();
   for (const product of state.catalog) {
     const id = categoryOf(product);
@@ -400,6 +424,204 @@ function renderCategories() {
     return row;
   });
   $('categories').replaceChildren(...rows);
+}
+
+function renderCategoryOrder(focusId, direction) {
+  const categories = new Map(state.categories.map((category) => [category.id, category]));
+  const rows = categoryOrderDraft.map((id, index) => {
+    const category = categories.get(id);
+    const row = element('li', 'order-row');
+    row.dataset.color = category.color;
+    row.append(categoryIcon(category), element('strong', '', category.label));
+    for (const [step, action, symbol] of [[-1, 'Subir', 'chevronUp'], [1, 'Bajar', 'chevronDown']]) {
+      const button = element('button', 'icon-button');
+      button.id = `category-move-${id}-${step}`;
+      button.type = 'button';
+      button.setAttribute('aria-label', `${action} ${category.label}`);
+      button.disabled = index + step < 0 || index + step >= categoryOrderDraft.length;
+      button.append(icon(symbol));
+      button.addEventListener('click', () => {
+        const [moved] = categoryOrderDraft.splice(index, 1);
+        categoryOrderDraft.splice(index + step, 0, moved);
+        renderCategoryOrder(id, step);
+      });
+      row.append(button);
+    }
+    return row;
+  });
+  $('category-order-rows').replaceChildren(...rows);
+  if (focusId) {
+    const move = $(`category-move-${focusId}-${direction}`);
+    (move.disabled ? $(`category-move-${focusId}-${-direction}`) : move).focus();
+  }
+}
+
+function catalogProductsFor(template) {
+  const catalog = new Map(state.catalog.map((product) => [product.id, product]));
+  return template.items.flatMap(({ catalogId, quantity }) => {
+    const product = catalog.get(catalogId);
+    return product ? [{ ...product, catalogId, quantity }] : [];
+  });
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  const safe = /^[\t\r\n]|^\s*[=+\-@]/u.test(text) ? "'" + text : text;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+function exportProducts(products, order, name, includeChecked = false) {
+  if (!products.length) return;
+  const rows = [['Categoría', 'Producto', 'Cantidad']];
+  if (includeChecked) rows[0].push('Comprado');
+  for (const { category, members } of productGroups(products, order)) {
+    for (const product of members) {
+      const row = [category.label, product.name, product.quantity];
+      if (includeChecked) row.push(product.checked ? 'Sí' : 'No');
+      rows.push(row);
+    }
+  }
+
+  const slug = normalizeLabel(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 55) || 'lista';
+  const filename = `mi-compra-${slug}.csv`;
+  const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+  if (window.MiCompraAndroid) {
+    window.MiCompraAndroid.saveCsv(filename, csv);
+    return;
+  }
+
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = element('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function renderTemplates() {
+  const container = $('templates');
+  if (!state.templates.length) {
+    const empty = element('div', 'empty');
+    setEmpty(empty, 'Todavía no hay listas habituales', 'Podés copiar tu lista actual o elegir productos del catálogo.');
+    container.replaceChildren(empty);
+    return;
+  }
+
+  const cards = state.templates.map((template) => {
+    const products = catalogProductsFor(template);
+    const card = element('article', 'template-card');
+    const title = element('h2', '', template.name);
+    const count = products.length;
+    const subtitle = element('p', '', count === 1 ? '1 producto' : `${count} productos`);
+    const actions = element('div', 'template-actions');
+    const use = element('button', 'button button-primary', 'Usar lista');
+    const edit = element('button', 'button button-secondary', 'Editar');
+    const exportButton = element('button', 'button button-secondary', 'Exportar');
+    use.type = edit.type = exportButton.type = 'button';
+    use.id = `use-template-${template.id}`;
+    edit.id = `edit-template-${template.id}`;
+    use.setAttribute('aria-label', `Usar ${template.name}`);
+    edit.setAttribute('aria-label', `Editar ${template.name}`);
+    exportButton.setAttribute('aria-label', `Exportar ${template.name}`);
+    use.disabled = exportButton.disabled = !count;
+    use.addEventListener('click', () => requestTemplate(template));
+    edit.addEventListener('click', () => openTemplate(template));
+    exportButton.addEventListener('click', () => exportProducts(products, state.order.list, template.name));
+    actions.append(use, edit, exportButton);
+    card.append(title, subtitle, actions);
+    return card;
+  });
+  container.replaceChildren(...cards);
+}
+
+function updateTemplateAction() {
+  const count = templateDraft.size;
+  $('save-template').disabled = !count;
+  $('save-template').textContent = count ? `Guardar lista habitual (${count})` : 'Guardar lista habitual';
+}
+
+function renderTemplateProducts() {
+  const container = $('template-products');
+  const search = normalizeLabel($('template-search').value.trim());
+  const visible = state.catalog.filter(({ name }) => normalizeLabel(name).includes(search));
+  renderGrouped(container, visible, (product) => {
+    const row = element('li', 'product-row template-product');
+    const label = element('label', 'product-toggle');
+    const checkbox = element('input', 'product-checkbox');
+    checkbox.type = 'checkbox';
+    checkbox.checked = templateDraft.has(product.id);
+    const quantity = element('input', 'template-quantity');
+    quantity.type = 'text';
+    quantity.maxLength = 40;
+    quantity.placeholder = 'Cantidad';
+    quantity.value = templateDraft.get(product.id) ?? product.quantity;
+    quantity.setAttribute('aria-label', `Cantidad de ${product.name}`);
+    quantity.hidden = !checkbox.checked;
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked) templateDraft.set(product.id, quantity.value);
+      else templateDraft.delete(product.id);
+      quantity.hidden = !checkbox.checked;
+      updateTemplateAction();
+    });
+    quantity.addEventListener('input', () => templateDraft.set(product.id, quantity.value));
+    label.append(checkbox, element('span', 'product-name', product.name));
+    row.append(label, quantity);
+    return row;
+  }, { order: state.order.catalog });
+  if (!visible.length) {
+    const empty = element('div', 'empty picker-empty');
+    if (state.catalog.length) setEmpty(empty, 'No encontramos productos', 'Probá con otro nombre.');
+    else setEmpty(empty, 'Tu catálogo está vacío', 'Creá productos desde la sección Productos.');
+    container.append(empty);
+  }
+  updateTemplateAction();
+}
+
+function openTemplate(template) {
+  editingTemplateId = template?.id ?? null;
+  templateDraft = new Map(template?.items.map(({ catalogId, quantity }) => [catalogId, quantity]));
+  $('template-dialog-title').textContent = template ? 'Editar lista habitual' : 'Nueva lista habitual';
+  $('template-name').value = template?.name ?? '';
+  $('template-name').setCustomValidity('');
+  $('template-search').value = '';
+  $('delete-template').hidden = !template;
+  $('copy-current-list').disabled = !state.products.length;
+  renderTemplateProducts();
+  $('template-dialog').showModal();
+  $('template-products').scrollTop = 0;
+}
+
+function requestTemplate(template) {
+  if (!state.products.length) {
+    applyTemplate(template);
+    return;
+  }
+  templateToUse = template.id;
+  $('use-template-note').textContent = `Vas a empezar con «${template.name}». Los productos de la lista actual se reemplazarán.`;
+  $('use-template-dialog').showModal();
+}
+
+function applyTemplate(template) {
+  const products = catalogProductsFor(template);
+  if (!products.length) return;
+  const previous = state.products;
+  const completedAt = state.completedAt;
+  const replacement = products.map((product) => ({ ...product, id: newId(), checked: false }));
+  state.products = replacement;
+  state.completedAt = null;
+  filter = 'all';
+  writeState();
+  location.hash = 'lista';
+  showToast('Lista habitual cargada', () => {
+    if (state.products !== replacement) return;
+    state.products = previous;
+    state.completedAt = completedAt;
+    filter = 'all';
+    writeState();
+    renderView();
+  });
 }
 
 function renderHistory() {
@@ -439,11 +661,12 @@ function renderView() {
     { name: 'productos', id: 'catalog-view', render: renderCatalog },
     { name: 'categorias', id: 'categories-view', render: renderCategories },
     { name: 'historial', id: 'history-view', render: renderHistory },
+    { name: 'habituales', id: 'templates-view', render: renderTemplates },
   ];
   const active = views.find(({ name }) => `#${name}` === location.hash) ?? views[0];
   for (const view of views) $(view.id).hidden = view !== active;
   for (const link of document.querySelectorAll('.navigation [data-nav]')) {
-    if (link.dataset.nav === active.name) link.setAttribute('aria-current', 'page');
+    if (link.dataset.nav === active.name || (active.name === 'habituales' && link.dataset.nav === 'lista')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
   active.render();
@@ -530,6 +753,100 @@ $('product-name').addEventListener('input', () => $('product-name').setCustomVal
 
 $('add-category').addEventListener('click', () => openCategory());
 $('category-name').addEventListener('input', () => setCategoryError());
+
+for (const [scope, render] of [['list', renderList], ['catalog', renderCatalog]]) {
+  $(`${scope}-order`).addEventListener('change', (event) => {
+    state.order[scope] = event.target.value;
+    writeState();
+    render();
+  });
+}
+
+$('export-list').addEventListener('click', () => exportProducts(state.products, state.order.list, 'lista-actual', true));
+$('export-catalog').addEventListener('click', () => exportProducts(state.catalog, state.order.catalog, 'catalogo'));
+
+$('reorder-categories').addEventListener('click', () => {
+  categoryOrderDraft = state.categories.map(({ id }) => id);
+  renderCategoryOrder();
+  $('category-order-dialog').showModal();
+});
+
+$('category-order-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const remaining = new Map(state.categories.map((category) => [category.id, category]));
+  const ordered = [];
+  for (const id of categoryOrderDraft) {
+    if (remaining.has(id)) ordered.push(remaining.get(id));
+    remaining.delete(id);
+  }
+  state.categories = [...ordered, ...remaining.values()];
+  writeState();
+  $('category-order-dialog').close();
+  renderCategories();
+  showToast('Orden de categorías guardado');
+});
+
+$('new-template').addEventListener('click', () => openTemplate());
+$('template-name').addEventListener('input', () => $('template-name').setCustomValidity(''));
+$('template-search').addEventListener('input', () => {
+  renderTemplateProducts();
+  $('template-products').scrollTop = 0;
+});
+$('copy-current-list').addEventListener('click', () => {
+  templateDraft = new Map(state.products.map(({ catalogId, quantity }) => [catalogId, quantity]));
+  $('template-search').value = '';
+  renderTemplateProducts();
+  $('template-products').scrollTop = 0;
+});
+
+$('template-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const input = $('template-name');
+  const name = input.value.trim().replace(/\s+/g, ' ');
+  const duplicate = state.templates.some((template) => (
+    template.id !== editingTemplateId && normalizeLabel(template.name) === normalizeLabel(name)
+  ));
+  if (!name || duplicate) {
+    input.setCustomValidity(name ? 'Ya hay una lista con ese nombre.' : 'Escribí un nombre para la lista.');
+    input.reportValidity();
+    return;
+  }
+  const items = [...templateDraft].map(([catalogId, quantity]) => ({ catalogId, quantity: quantity.trim() }));
+  if (!items.length) return;
+  const existing = state.templates.find(({ id }) => id === editingTemplateId);
+  if (editingTemplateId && !existing) return $('template-dialog').close();
+  const template = existing ?? { id: newId() };
+  Object.assign(template, { name, items });
+  if (!existing) state.templates.push(template);
+  writeState();
+  $('template-dialog').close();
+  renderTemplates();
+  $(`edit-template-${template.id}`).focus({ preventScroll: true });
+  showToast('Lista habitual guardada');
+});
+
+$('delete-template').addEventListener('click', () => {
+  const index = state.templates.findIndex(({ id }) => id === editingTemplateId);
+  if (index < 0) return $('template-dialog').close();
+  const [removed] = state.templates.splice(index, 1);
+  writeState();
+  $('template-dialog').close();
+  renderTemplates();
+  $('new-template').focus();
+  showToast('Lista habitual eliminada', () => {
+    if (state.templates.some(({ id }) => id === removed.id)) return;
+    state.templates.splice(index, 0, removed);
+    writeState();
+    renderView();
+  });
+});
+
+$('use-template-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  $('use-template-dialog').close();
+  const template = state.templates.find(({ id }) => id === templateToUse);
+  if (template) applyTemplate(template);
+});
 
 $('category-form').addEventListener('submit', (event) => {
   event.preventDefault();
@@ -707,6 +1024,20 @@ window.addEventListener('storage', (event) => {
   state = readState();
   renderView();
   if ($('product-picker').open) renderPicker();
+  if ($('template-dialog').open) {
+    const available = new Set(state.catalog.map(({ id }) => id));
+    for (const id of templateDraft.keys()) {
+      if (!available.has(id)) templateDraft.delete(id);
+    }
+    $('copy-current-list').disabled = !state.products.length;
+    renderTemplateProducts();
+  }
+  if ($('category-order-dialog').open) {
+    const ids = state.categories.map(({ id }) => id);
+    categoryOrderDraft = categoryOrderDraft.filter((id) => ids.includes(id));
+    categoryOrderDraft.push(...ids.filter((id) => !categoryOrderDraft.includes(id)));
+    renderCategoryOrder();
+  }
 });
 
 renderView();

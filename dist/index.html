@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'">
   <meta name="theme-color" content="#f5f6ef">
   <meta name="description" content="Organizá tu lista del súper por categoría y volvé a usarla en la próxima compra.">
   <meta name="apple-mobile-web-app-title" content="Mi Compra">
@@ -62,6 +63,19 @@
           <button type="button" data-filter="pending" aria-pressed="false">Pendientes</button>
           <button type="button" data-filter="checked" aria-pressed="false">Comprados</button>
         </div>
+        <div class="list-actions">
+          <label class="sort-field">
+            <span>Orden</span>
+            <select id="list-order" aria-label="Orden de la lista">
+              <option value="original">Por carga</option>
+              <option value="asc">Nombre A–Z</option>
+              <option value="desc">Nombre Z–A</option>
+            </select>
+            <span class="sort-chevron" data-icon="chevronDown"></span>
+          </label>
+          <button type="button" id="export-list" class="button button-secondary"><span data-icon="download"></span> Exportar</button>
+          <a href="#habituales" class="button button-secondary"><span data-icon="bookmark"></span> Listas habituales</a>
+        </div>
       </div>
 
       <div id="products" class="product-grid"></div>
@@ -90,6 +104,18 @@
         </div>
         <button type="button" id="new-product" class="button button-add"><span data-icon="plus"></span> Nuevo producto</button>
       </header>
+      <div class="list-actions subpage-actions">
+        <label class="sort-field">
+          <span>Orden</span>
+          <select id="catalog-order" aria-label="Orden del catálogo">
+            <option value="original">Por carga</option>
+            <option value="asc">Nombre A–Z</option>
+            <option value="desc">Nombre Z–A</option>
+          </select>
+          <span class="sort-chevron" data-icon="chevronDown"></span>
+        </label>
+        <button type="button" id="export-catalog" class="button button-secondary"><span data-icon="download"></span> Exportar catálogo</button>
+      </div>
       <div id="catalog-products" class="product-grid"></div>
       <div id="catalog-empty" class="empty" hidden></div>
     </section>
@@ -102,6 +128,9 @@
         </div>
         <button type="button" id="add-category" class="button button-add"><span data-icon="plus"></span> Nueva categoría</button>
       </header>
+      <div class="list-actions subpage-actions">
+        <button type="button" id="reorder-categories" class="button button-secondary"><span data-icon="sort"></span> Ordenar categorías</button>
+      </div>
       <ul id="categories" class="category-directory"></ul>
     </section>
 
@@ -113,6 +142,17 @@
         </div>
       </header>
       <div id="history-entries" class="history-entries"></div>
+    </section>
+
+    <section id="templates-view" class="subpage" aria-labelledby="templates-title" hidden>
+      <header class="page-heading">
+        <div class="page-title">
+          <span class="page-mark" data-icon="bookmark"></span>
+          <h1 id="templates-title">Listas habituales</h1>
+        </div>
+        <button type="button" id="new-template" class="button button-add"><span data-icon="plus"></span> Nueva lista habitual</button>
+      </header>
+      <div id="templates" class="template-grid"></div>
     </section>
   </main>
 
@@ -210,6 +250,58 @@
       <footer class="dialog-actions">
         <button type="button" class="button button-secondary" data-close="finish-dialog">Seguir comprando</button>
         <button type="submit" class="button button-primary">Finalizar</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="category-order-dialog" aria-labelledby="category-order-title">
+    <form id="category-order-form">
+      <header class="dialog-header">
+        <h2 id="category-order-title">Ordenar categorías</h2>
+        <button type="button" class="icon-button" data-close="category-order-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <ul id="category-order-rows" class="order-rows"></ul>
+      <footer class="dialog-actions">
+        <button type="submit" class="button button-primary">Guardar orden</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="template-dialog" class="picker-dialog" aria-labelledby="template-dialog-title">
+    <form id="template-form">
+      <header class="dialog-header">
+        <h2 id="template-dialog-title">Nueva lista habitual</h2>
+        <button type="button" class="icon-button" data-close="template-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <div class="field">
+        <label for="template-name">Nombre de la lista</label>
+        <input id="template-name" name="name" maxlength="55" placeholder="Ej. Compra semanal" required>
+      </div>
+      <div class="picker-tools template-tools">
+        <div class="field picker-search">
+          <label for="template-search">Buscar producto</label>
+          <input type="search" id="template-search" placeholder="Ej. Leche" autocomplete="off">
+        </div>
+        <button type="button" id="copy-current-list" class="button button-secondary"><span data-icon="list"></span> Copiar mi lista</button>
+      </div>
+      <div id="template-products" class="picker-products"></div>
+      <footer class="dialog-actions picker-actions">
+        <button type="button" id="delete-template" class="button button-delete" hidden><span data-icon="trash"></span> Eliminar</button>
+        <button type="submit" id="save-template" class="button button-primary">Guardar lista habitual</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="use-template-dialog" aria-labelledby="use-template-title">
+    <form id="use-template-form">
+      <header class="dialog-header">
+        <h2 id="use-template-title">Reemplazar la lista actual</h2>
+        <button type="button" class="icon-button" data-close="use-template-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
+      </header>
+      <p id="use-template-note" class="dialog-copy"></p>
+      <footer class="dialog-actions">
+        <button type="button" class="button button-secondary" data-close="use-template-dialog">Cancelar</button>
+        <button type="submit" class="button button-primary">Reemplazar</button>
       </footer>
     </form>
   </dialog>

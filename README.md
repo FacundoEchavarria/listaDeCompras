@@ -4,6 +4,10 @@ Lista de compras personal con un catálogo de productos guardados por categoría
 
 En **Categorías**, tocá **Nueva categoría** para crear una o usá el lápiz para cambiar su nombre y color. Los productos siguen asignados al editar la categoría.
 
+Usá **Ordenar categorías** para ajustar el recorrido. El selector **Orden** cambia cómo se muestran los productos dentro de cada categoría. **Exportar** guarda un CSV del catálogo o de la lista actual, siguiendo el orden elegido.
+
+En **Mi lista → Listas habituales**, creá una lista desde el catálogo o copiá los productos de la lista actual. Podés cambiar las cantidades en cada lista habitual, exportarla o cargarla para empezar otra compra.
+
 Al finalizar una compra, la app conserva una copia en el historial. Al tocar **Volver a usar la lista**, desmarca todos los productos de la lista activa y conserva sus nombres, categorías y cantidades.
 
 ## Android
