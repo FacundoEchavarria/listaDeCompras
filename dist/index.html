@@ -85,6 +85,7 @@
           <button type="button" data-filter="checked" aria-pressed="false">Comprados</button>
         </div>
         <div class="list-actions">
+          <button type="button" id="enter-super" class="button button-secondary"><span data-icon="basket"></span> Modo súper</button>
           <label class="sort-field">
             <span>Orden</span>
             <select id="list-order" aria-label="Orden de la lista">
@@ -99,6 +100,17 @@
         </div>
       </div>
 
+      <header id="super-toolbar" class="super-toolbar" hidden>
+        <div>
+          <h2>Modo súper</h2>
+          <p id="super-summary" role="status"></p>
+        </div>
+        <div class="super-actions">
+          <button type="button" id="super-show-all" class="button button-secondary" aria-pressed="false">Ver todos</button>
+          <button type="button" id="exit-super" class="button button-secondary">Salir</button>
+        </div>
+      </header>
+
       <div id="products" class="product-grid"></div>
       <div id="list-empty" class="empty" hidden></div>
 
@@ -112,7 +124,10 @@
             </div>
           </div>
           <button type="button" id="finish-shopping" class="button button-primary" disabled><span data-icon="check"></span> Finalizar compra</button>
-          <button type="button" id="repeat-shopping" class="button button-primary" hidden><span data-icon="refresh"></span> Volver a usar la lista</button>
+          <div class="repeat-actions" id="repeat-actions" hidden>
+            <button type="button" id="carry-unavailable" class="button button-secondary" hidden>Pasar solo los agotados</button>
+            <button type="button" id="repeat-shopping" class="button button-primary"><span data-icon="refresh"></span> Volver a usar toda la lista</button>
+          </div>
         </div>
       </footer>
     </section>
@@ -181,15 +196,16 @@
     <form id="picker-form">
       <header class="dialog-header">
         <h2 id="picker-title">Agregar a la lista</h2>
-        <button type="button" class="icon-button" data-close="product-picker" aria-label="Cerrar" autofocus><span data-icon="close"></span></button>
+        <button type="button" class="icon-button" data-close="product-picker" aria-label="Cerrar"><span data-icon="close"></span></button>
       </header>
       <div class="picker-tools">
         <div class="field picker-search">
           <label for="picker-search">Buscar producto</label>
-          <input type="search" id="picker-search" placeholder="Ej. Leche" autocomplete="off">
+          <input type="search" id="picker-search" placeholder="Ej. Leche" autocomplete="off" autofocus>
         </div>
         <button type="button" id="picker-new-product" class="button button-add"><span data-icon="plus"></span> Nuevo producto</button>
       </div>
+      <button type="button" id="picker-switch" class="button button-secondary picker-switch">Ver catálogo por categorías</button>
       <div id="picker-products" class="picker-products"></div>
       <footer class="dialog-actions picker-actions">
         <button type="submit" class="button button-primary" id="add-selection" disabled>Agregar a la lista</button>
@@ -225,12 +241,25 @@
   <dialog id="list-product-dialog" aria-labelledby="list-product-title">
     <form id="list-product-form">
       <header class="dialog-header">
-        <h2 id="list-product-title">Editar cantidad</h2>
+        <h2 id="list-product-title">Editar producto de la lista</h2>
         <button type="button" class="icon-button" data-close="list-product-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
       </header>
       <div class="field">
         <label for="list-product-quantity">Cantidad para esta compra <span class="field-hint">(opcional)</span></label>
         <input id="list-product-quantity" name="quantity" placeholder="Ej. 1 kg o 2 paquetes" maxlength="40" autofocus>
+      </div>
+      <div class="field">
+        <label for="list-product-note">Nota para esta compra <span class="field-hint">(opcional)</span></label>
+        <textarea id="list-product-note" name="note" maxlength="160" rows="2" placeholder="Ej. Sin lactosa"></textarea>
+      </div>
+      <div class="field field-select">
+        <label for="list-product-status">Estado</label>
+        <select id="list-product-status" name="status">
+          <option value="pending">Pendiente</option>
+          <option value="checked">Comprado</option>
+          <option value="unavailable">No había</option>
+        </select>
+        <span class="select-icon" data-icon="chevronDown"></span>
       </div>
       <footer class="dialog-actions">
         <button type="button" id="delete-product" class="button button-delete"><span data-icon="trash"></span> Quitar de la lista</button>
@@ -267,7 +296,7 @@
         <button type="button" class="icon-button" data-close="finish-dialog" aria-label="Cerrar"><span data-icon="close"></span></button>
       </header>
       <p id="finish-summary" class="dialog-copy"></p>
-      <p class="dialog-copy">Tu lista completa quedará guardada. Podés desmarcar todos los productos al empezar otra compra.</p>
+      <p id="finish-next" class="dialog-copy"></p>
       <footer class="dialog-actions">
         <button type="button" class="button button-secondary" data-close="finish-dialog">Seguir comprando</button>
         <button type="submit" class="button button-primary">Finalizar</button>

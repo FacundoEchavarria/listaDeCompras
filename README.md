@@ -1,6 +1,8 @@
 # Mi Compra
 
-Lista de compras personal con un catálogo de productos guardados por categoría. En **Productos**, usá **Nuevo producto** para guardar algo con su categoría y, si querés, una cantidad habitual. En **Mi lista**, tocá **Agregar producto**, elegí lo que necesitás y confirmá con **Agregar a la lista**. Podés cambiar la cantidad de esta compra o quitar un producto de la lista. El producto guardado queda disponible para elegirlo otra vez.
+Lista de compras personal con un catálogo de productos guardados por categoría. En **Mi lista**, tocá **Agregar producto** y buscá por nombre para sumarlo con un toque. **Nuevo producto** te deja guardarlo en el catálogo y agregarlo a la compra. También podés usar **Ver catálogo por categorías** para elegir varios a la vez.
+
+En el editor de cada producto de la lista podés anotar la cantidad, una indicación para esa compra y el estado. **Modo súper** muestra primero los pendientes con controles más grandes. Usá **Ver todos** para revisar los productos comprados o marcados como **No había**.
 
 En **Categorías**, tocá **Nueva categoría** para crear una o usá el lápiz para cambiar su nombre y color. Los productos siguen asignados al editar la categoría.
 
@@ -8,7 +10,7 @@ Usá **Ordenar categorías** para ajustar el recorrido. El selector **Orden** ca
 
 En **Mi lista → Listas habituales**, creá una lista desde el catálogo o copiá los productos de la lista actual. Podés cambiar las cantidades en cada lista habitual, exportarla o cargarla para empezar otra compra.
 
-Al finalizar una compra, la app conserva una copia en el historial. Al tocar **Volver a usar la lista**, desmarca todos los productos de la lista activa y conserva sus nombres, categorías y cantidades.
+Al finalizar una compra, la app guarda en el historial los estados, cantidades y notas. **Volver a usar toda la lista** desmarca todos los productos y limpia las notas para la nueva compra. **Pasar solo los agotados** copia esos productos como pendientes y conserva sus cantidades y notas.
 
 ## Mi Compra Familiar
 

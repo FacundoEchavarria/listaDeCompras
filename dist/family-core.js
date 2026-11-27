@@ -14,12 +14,14 @@ export function itemData(product, position) {
     name: product.name,
     quantity: product.quantity,
     checked: false,
+    note: product.note ?? '',
+    unavailable: false,
     position,
   };
 }
 
-export function itemView({ creation, catalogId, name, category, quantity, checked, position }) {
-  return { id: creation, catalogId, name, category, quantity, checked, position };
+export function itemView({ creation, catalogId, name, category, quantity, checked, position, note = '', unavailable = false }) {
+  return { id: creation, catalogId, name, category, quantity, checked, position, note, unavailable };
 }
 
 function differences(before, after) {
@@ -50,8 +52,14 @@ export function shoppingChanges(path, before, after) {
     const key = product.catalogId;
     const old = previous.get(key);
     previous.delete(key);
-    const { name, category, quantity, checked } = product;
-    const patch = old ? differences(old, { name, category, quantity, checked }) : itemData(product, first + index);
+    const { name, category, quantity, checked, note = '', unavailable = false } = product;
+    const patch = old
+      ? differences({ note: '', ...old }, { name, category, quantity, note })
+      : itemData(product, first + index);
+    // Updating both flags together keeps the states exclusive when two people mark the same item.
+    if (old && (old.checked !== checked || Boolean(old.unavailable) !== unavailable)) {
+      Object.assign(patch, { checked, unavailable });
+    }
     if (Object.keys(patch).length) changes.push(write(path + '/items/' + key, old ? 'update' : 'set', patch));
   }
   for (const key of previous.keys()) changes.push(write(path + '/items/' + key, 'delete'));

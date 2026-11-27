@@ -7,6 +7,7 @@ import {
   onSnapshot, runTransaction, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore';
 import { Family } from '../dist/family.js';
+import { nextPurchaseProducts, setItemStatus } from '../dist/shopping.js';
 
 const group = 'families/home';
 const ownerEmail = 'facu@example.com';
@@ -152,13 +153,14 @@ test('authorized Google members share data, preserve edits and cannot alter a cl
 
     const adminList = admin.view(order);
     const parentList = parent.view(order);
-    adminList.products[0].checked = true;
+    setItemStatus(adminList.products[0], 'checked');
     parentList.products[0].quantity = '4 kg';
+    parentList.products[0].note = 'Medianas';
     admin.save(adminList);
     parent.save(parentList);
     await until(() => {
       const item = parent.view(order)?.products[0];
-      return item?.checked && item.quantity === '4 kg' && !parent.pendingChanges && !admin.pendingChanges;
+      return item?.checked && item.quantity === '4 kg' && item.note === 'Medianas' && !parent.pendingChanges && !admin.pendingChanges;
     });
 
     for (const client of [admin, parent]) {
@@ -168,6 +170,13 @@ test('authorized Google members share data, preserve edits and cannot alter a cl
     }
     await until(() => !admin.pendingChanges && !parent.pendingChanges && parent.view(order)?.products.length === 2);
     assert.equal(admin.view(order).products.filter(({ catalogId }) => catalogId === pear.id).length, 1);
+    const missing = parent.view(order);
+    const missingPear = missing.products.find(({ catalogId }) => catalogId === pear.id);
+    setItemStatus(missingPear, 'unavailable');
+    missingPear.note = 'Pueden ser manzanas';
+    parent.save(missing);
+    await until(() => admin.view(order)?.products.find(({ catalogId }) => catalogId === pear.id)?.unavailable
+      && !parent.pendingChanges);
 
     await disableNetwork(parentDb);
     const offline = parent.view(order);
@@ -187,12 +196,17 @@ test('authorized Google members share data, preserve edits and cannot alter a cl
     await assert.rejects(admin.purchase('finish', revision), /conflict/);
     await disableNetwork(parentDb);
     const pendingBeforeClose = parent.view(order);
-    pendingBeforeClose.products.find(({ catalogId }) => catalogId === 'pear').checked = true;
+    const pendingPear = pendingBeforeClose.products.find(({ catalogId }) => catalogId === 'pear');
+    setItemStatus(pendingPear, 'checked');
+    pendingPear.note = 'Edición tardía';
     parent.save(pendingBeforeClose);
     await admin.purchase('finish', admin.version);
     await enableNetwork(parentDb);
     await until(() => parent.view(order)?.history.length === 1);
-    assert.equal(parent.view(order).history[0].products.find(({ catalogId }) => catalogId === 'pear').checked, false);
+    const frozenPear = parent.view(order).history[0].products.find(({ catalogId }) => catalogId === 'pear');
+    assert.equal(frozenPear.checked, false);
+    assert.equal(frozenPear.unavailable, true);
+    assert.equal(frozenPear.note, 'Pueden ser manzanas');
     const oldList = group + '/spaces/' + first.space + '/lists/' + first.active;
     const stale = writeBatch(parentDb);
     stale.update(doc(parentDb, oldList + '/items/apple'), { checked: false });
@@ -200,9 +214,12 @@ test('authorized Google members share data, preserve edits and cannot alter a cl
     await assertFails(stale.commit());
     assert.equal((await getDocFromServer(doc(adminDb, oldList + '/items/apple'))).data().checked, true);
 
-    await admin.purchase('reuse', admin.version, admin.view(order).products);
+    await admin.purchase('reuse', admin.version, nextPurchaseProducts(admin.view(order).products, true));
     await until(() => parent.version?.active !== first.active && parent.view(order)?.completedAt === null);
-    assert.equal(parent.view(order).products.every(({ checked }) => !checked), true);
+    assert.deepEqual(parent.view(order).products.map(({ name, note, checked, unavailable }) =>
+      ({ name, note, checked, unavailable })), [
+      { name: 'Peras', note: 'Pueden ser manzanas', checked: false, unavailable: false },
+    ]);
     assert.equal(parent.view(order).history.length, 1);
 
     const current = parent.version.active;

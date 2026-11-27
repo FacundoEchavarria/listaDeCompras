@@ -163,15 +163,18 @@ service cloud.firestore {
           function validItem() {
             let data = request.resource.data;
             return data.keys().hasAll(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position'])
-              && data.keys().hasOnly(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position'])
+              && data.keys().hasOnly(['catalogId', 'creation', 'category', 'name', 'quantity', 'checked', 'position', 'note', 'unavailable'])
               && data.catalogId == product && data.creation is string && data.category is string
-              && data.name is string && data.quantity is string && data.checked is bool && data.position is number;
+              && data.name is string && data.quantity is string && data.checked is bool && data.position is number
+              && data.get('note', '') is string && data.get('note', '').size() <= 160
+              && data.get('unavailable', false) is bool && !(data.checked && data.get('unavailable', false));
           }
 
           allow read: if spaceAccess(space)
             && (get(listPath(space, list)).data.status in ['open', 'completed']
               || get(listPath(space, list)).data.createdBy == request.auth.uid);
-          allow create: if writable() && validItem() && request.resource.data.checked == false;
+          allow create: if writable() && validItem()
+            && !request.resource.data.checked && !request.resource.data.get('unavailable', false);
           allow update: if writable() && validItem()
             && request.resource.data.creation == resource.data.creation
             && request.resource.data.position == resource.data.position;

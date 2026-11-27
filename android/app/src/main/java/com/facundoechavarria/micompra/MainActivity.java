@@ -188,12 +188,19 @@ public final class MainActivity extends Activity {
                 (() => {
                     const dialogs = document.querySelectorAll('dialog[open]');
                     const dialog = dialogs[dialogs.length - 1];
-                    if (!dialog) return false;
-                    dialog.close();
-                    return true;
+                    if (dialog) {
+                        dialog.close();
+                        return true;
+                    }
+                    const exitSuper = document.querySelector('#list-view.super-mode:not([hidden]) #exit-super');
+                    if (exitSuper) {
+                        exitSuper.click();
+                        return true;
+                    }
+                    return false;
                 })()
-                """, closedDialog -> {
-            if (isFinishing() || isDestroyed() || "true".equals(closedDialog)) {
+                """, handled -> {
+            if (isFinishing() || isDestroyed() || "true".equals(handled)) {
                 return;
             }
             if (webView.canGoBack()) {
